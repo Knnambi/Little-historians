@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="48" fill="#6b7fd1"/>
+  <circle cx="50" cy="50" r="35" fill="#f2a94e"/>
+  <text x="50" y="61" font-size="34" text-anchor="middle" font-family="'Baloo 2', sans-serif" font-weight="700" fill="#fff">LH</text>
+</svg>
