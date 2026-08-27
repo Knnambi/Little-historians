@@ -1,0 +1,1401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rainbow Runway &mdash; Style Showdown</title>
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { margin: 0; background: #171022; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@18.3.1",
+    "react-dom": "https://esm.sh/react-dom@18.3.1",
+    "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
+    "lucide-react": "https://esm.sh/lucide-react@0.454.0?external=react"
+  }
+}
+</script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" data-type="module" data-presets="react">
+import ReactDOM from "react-dom/client";
+import { useState, useMemo, useRef, useEffect, useId } from "react";
+import {
+  Sparkles,
+  Star,
+  RefreshCw,
+  ChevronLeft,
+  Trophy,
+  ArrowUp,
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  X,
+} from "lucide-react";
+
+// ---------- Design tokens ----------
+const STAGE_BG = "#221830";
+const STAGE_BG_2 = "#171022";
+const GOLD = "#FFD23F";
+const SILVER = "#C7CBD1";
+const BRONZE = "#CD8248";
+
+const RAINBOW = [
+  { name: "Cherry Red", hex: "#FF4D5E" },
+  { name: "Tangerine", hex: "#FF9F45" },
+  { name: "Sunbeam", hex: "#FFD23F" },
+  { name: "Meadow", hex: "#4CD97B" },
+  { name: "Lagoon", hex: "#3FC1D3" },
+  { name: "Sky", hex: "#4C8CFF" },
+  { name: "Grape", hex: "#9B5DE5" },
+];
+
+const NEUTRALS = ["#2B2233", "#FFFFFF", "#F2E9DA", "#7A6F86"];
+const SKIN_TONES = ["#F4C29B", "#E3A47C", "#C98F63", "#B97A56", "#8C5A3C", "#5B3A29", "#3E2A21"];
+const HAIR_STYLES = ["bob", "pony", "curly", "bun", "wavy", "twintails"];
+const HAIR_COLORS = ["#3B2A22", "#1B1B1B", "#E8B04B", "#A85C32", "#D94F70", "#7A5CD9", "#39FF88", "#F5E663", "#E9E9EC"];
+const LIP_COLORS = ["#B97A6E", "#E63950", "#D94F70", "#B23A6B", "#FF8FA3", "#7A2048"];
+const BLUSH_COLORS = ["", "#FF9AA2", "#FFB27A", "#FF6F91", "#D9738C"];
+const SHOE_STYLES = ["flats", "heels", "boots", "sneakers"];
+const ACCESSORIES = ["none", "bow", "glasses", "necklace"];
+const PRINTS = ["none", "flowers", "hearts", "stars", "stripes"];
+
+const THEMES = [
+  { name: "Cherry Squad", hex: "#FF4D5E" },
+  { name: "Tangerine Crew", hex: "#FF9F45" },
+  { name: "Sunbeam Team", hex: "#FFD23F" },
+  { name: "Meadow Team", hex: "#4CD97B" },
+  { name: "Lagoon Crew", hex: "#3FC1D3" },
+  { name: "Sky Squad", hex: "#4C8CFF" },
+  { name: "Grape Gang", hex: "#9B5DE5" },
+];
+
+const CHARACTERS = [
+  { id: "nova", name: "Nova", skin: SKIN_TONES[3], hairStyle: "curly", hairColor: "#3B2A22" },
+  { id: "sunny", name: "Sunny", skin: SKIN_TONES[0], hairStyle: "pony", hairColor: "#3B2A22" },
+  { id: "iris", name: "Iris", skin: SKIN_TONES[1], hairStyle: "bob", hairColor: "#3B2A22" },
+  { id: "marisol", name: "Marisol", skin: SKIN_TONES[4], hairStyle: "bun", hairColor: "#3B2A22" },
+  { id: "marigold", name: "Marigold", skin: SKIN_TONES[0], hairStyle: "pony", hairColor: "#F5E663" },
+  { id: "jade", name: "Jade", skin: SKIN_TONES[1], hairStyle: "wavy", hairColor: "#39FF88" },
+];
+
+const RIVAL_NAMES = ["Coral", "Vex", "Lumi", "Star", "Ember", "Pixel", "Dune", "Vesper"];
+const JUDGES = ["Coach Vela", "Auntie Prism", "Mx. Dazzle"];
+
+// six stores laid out on a bigger town map, plus the runway gate
+const STORE_LOCATIONS = [
+  { id: "skin", label: "Skin Studio", x: 10, y: 16, color: "#FF9F45" },
+  { id: "hair", label: "Hair Salon", x: 50, y: 8, color: "#9B5DE5" },
+  { id: "makeup", label: "Makeup Salon", x: 90, y: 16, color: "#FF4D5E" },
+  { id: "clothing", label: "Clothing", x: 14, y: 55, color: "#4CD97B" },
+  { id: "accessories", label: "Accessories", x: 50, y: 46, color: "#FFD23F" },
+  { id: "shoes", label: "Shoe Store", x: 86, y: 55, color: "#3FC1D3" },
+];
+const RUNWAY_SPOT = { x: 50, y: 90 };
+const RIVAL_SPOTS = [
+  { x: 34, y: 76 },
+  { x: 66, y: 76 },
+];
+const ARRIVAL_RADIUS = 11;
+
+function dist(ax, ay, bx, by) {
+  return Math.hypot(ax - bx, ay - by);
+}
+
+function pickTheme() {
+  return THEMES[Math.floor(Math.random() * THEMES.length)];
+}
+
+function pick(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function defaultOutfitFor(character) {
+  return {
+    outfitType: "separates",
+    top: RAINBOW[0].hex,
+    bottom: RAINBOW[3].hex,
+    dress: RAINBOW[4].hex,
+    shoes: NEUTRALS[1],
+    shoeStyle: "flats",
+    skin: character.skin,
+    hairColor: character.hairColor || "#3B2A22",
+    hairStyle: null,
+    lip: LIP_COLORS[0],
+    blush: "",
+    accessory: "none",
+    print: "none",
+  };
+}
+
+function randomRival(name) {
+  const outfitType = Math.random() < 0.5 ? "separates" : "dress";
+  return {
+    name,
+    skin: pick(SKIN_TONES),
+    hairStyle: pick(HAIR_STYLES),
+    hairColor: pick(HAIR_COLORS),
+    outfitType,
+    top: pick(RAINBOW).hex,
+    bottom: pick(RAINBOW).hex,
+    dress: pick(RAINBOW).hex,
+    shoes: pick(NEUTRALS.concat(RAINBOW.map((r) => r.hex))),
+    shoeStyle: pick(SHOE_STYLES),
+    lip: pick(LIP_COLORS),
+    blush: pick(BLUSH_COLORS),
+    accessory: pick(ACCESSORIES),
+    print: pick(PRINTS),
+  };
+}
+
+function generateRivals() {
+  const names = [...RIVAL_NAMES].sort(() => Math.random() - 0.5).slice(0, 2);
+  return names.map((n, i) => ({ ...randomRival(n), x: RIVAL_SPOTS[i].x, y: RIVAL_SPOTS[i].y }));
+}
+
+const WANDER_SPOTS = STORE_LOCATIONS.map((s) => ({ x: s.x, y: s.y })).concat(RIVAL_SPOTS);
+const RIVAL_TRY_ON_ATTRS = ["hairColor", "top", "bottom", "dress", "shoes", "shoeStyle", "accessory", "lip", "blush", "print"];
+
+function tryOnRandomPiece(rival) {
+  const attr = pick(RIVAL_TRY_ON_ATTRS);
+  const updated = { ...rival };
+  if (attr === "hairColor") updated.hairColor = pick(HAIR_COLORS);
+  else if (attr === "top") updated.top = pick(RAINBOW).hex;
+  else if (attr === "bottom") updated.bottom = pick(RAINBOW).hex;
+  else if (attr === "dress") updated.dress = pick(RAINBOW).hex;
+  else if (attr === "shoes") updated.shoes = pick(NEUTRALS.concat(RAINBOW.map((r) => r.hex)));
+  else if (attr === "shoeStyle") updated.shoeStyle = pick(SHOE_STYLES);
+  else if (attr === "accessory") updated.accessory = pick(ACCESSORIES);
+  else if (attr === "lip") updated.lip = pick(LIP_COLORS);
+  else if (attr === "blush") updated.blush = pick(BLUSH_COLORS);
+  else if (attr === "print") updated.print = pick(PRINTS);
+  return updated;
+}
+
+function scoreContestant(entity, theme) {
+  const slots = entity.outfitType === "dress" ? [entity.dress, entity.shoes] : [entity.top, entity.bottom, entity.shoes];
+  const matches = slots.filter((c) => c.toLowerCase() === theme.hex.toLowerCase()).length;
+  const nearMiss = slots.filter((c) => {
+    const idx = RAINBOW.findIndex((r) => r.hex.toLowerCase() === c.toLowerCase());
+    const themeIdx = RAINBOW.findIndex((r) => r.hex.toLowerCase() === theme.hex.toLowerCase());
+    return idx !== -1 && themeIdx !== -1 && Math.abs(idx - themeIdx) === 1;
+  }).length;
+  const accessoryBonus = entity.accessory !== "none" ? 10 : 0;
+  const flair = Math.floor(Math.random() * 10);
+  return Math.min(100, 28 + matches * 22 + nearMiss * 10 + accessoryBonus + flair);
+}
+
+// ---------- Paper-doll SVG ----------
+function Hair({ style, color }) {
+  switch (style) {
+    case "pony":
+      return (
+        <g>
+          <circle cx="50" cy="52" r="21" fill={color} />
+          <path d="M69 48 Q86 55 78 82 Q72 80 70 68 Z" fill={color} />
+        </g>
+      );
+    case "curly":
+      return (
+        <g>
+          <circle cx="50" cy="50" r="23" fill={color} />
+          <circle cx="30" cy="58" r="9" fill={color} />
+          <circle cx="70" cy="58" r="9" fill={color} />
+          <circle cx="34" cy="72" r="7" fill={color} />
+          <circle cx="66" cy="72" r="7" fill={color} />
+        </g>
+      );
+    case "bun":
+      return (
+        <g>
+          <path d="M28 55 Q30 28 50 28 Q70 28 72 55 L70 60 Q50 48 30 60 Z" fill={color} />
+          <circle cx="50" cy="20" r="8" fill={color} />
+        </g>
+      );
+    case "wavy":
+      return (
+        <path
+          d="M27 50 Q24 25 50 24 Q76 25 73 50 L77 78 Q80 92 74 106 Q70 92 71 78 L69 60 Q50 50 31 60 L29 78 Q30 92 26 106 Q20 92 23 78 Z"
+          fill={color}
+        />
+      );
+    case "twintails":
+      return (
+        <g>
+          <circle cx="50" cy="50" r="21" fill={color} />
+          <path d="M30 46 Q14 52 18 82 Q22 96 30 100 Q22 88 24 74 Q25 58 34 50 Z" fill={color} />
+          <path d="M70 46 Q86 52 82 82 Q78 96 70 100 Q78 88 76 74 Q75 58 66 50 Z" fill={color} />
+        </g>
+      );
+    case "bob":
+    default:
+      return <path d="M27 52 Q25 26 50 25 Q75 26 73 52 L73 66 Q68 54 50 54 Q32 54 27 66 Z" fill={color} />;
+  }
+}
+
+function Accessory({ type, color }) {
+  if (type === "bow") {
+    return (
+      <g transform="translate(66,30) rotate(20)">
+        <path d="M0 0 L-8 -6 L-8 6 Z" fill={color} />
+        <path d="M0 0 L8 -6 L8 6 Z" fill={color} />
+        <circle cx="0" cy="0" r="2.5" fill={color} />
+      </g>
+    );
+  }
+  if (type === "glasses") {
+    return (
+      <g>
+        <circle cx="42" cy="53" r="7" fill="none" stroke={color} strokeWidth="3" />
+        <circle cx="58" cy="53" r="7" fill="none" stroke={color} strokeWidth="3" />
+        <line x1="49" y1="53" x2="51" y2="53" stroke={color} strokeWidth="3" />
+      </g>
+    );
+  }
+  if (type === "necklace") {
+    return <path d="M42 80 Q50 90 58 80" fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" />;
+  }
+  return null;
+}
+
+function Shoe({ style, cx, color }) {
+  switch (style) {
+    case "heels":
+      return (
+        <g>
+          <ellipse cx={cx} cy="187" rx="6.5" ry="4" fill={color} />
+          <rect x={cx + 3} y="177" width="2.2" height="13" rx="1" fill={color} transform={`rotate(10 ${cx + 4} 184)`} />
+        </g>
+      );
+    case "boots":
+      return <rect x={cx - 7} y="167" width="14" height="27" rx="5" fill={color} />;
+    case "sneakers":
+      return (
+        <g>
+          <rect x={cx - 8} y="181" width="16" height="10" rx="5" fill={color} />
+          <rect x={cx - 8} y="188" width="16" height="3" rx="1.5" fill="#F5F5F5" />
+        </g>
+      );
+    case "flats":
+    default:
+      return <ellipse cx={cx} cy="188" rx="7" ry="5" fill={color} />;
+  }
+}
+
+const TOP_PRINT_POINTS = [
+  { x: 41, y: 96 }, { x: 50, y: 104 }, { x: 59, y: 96 }, { x: 45, y: 114 }, { x: 55, y: 114 },
+];
+const DRESS_PRINT_POINTS = [
+  { x: 39, y: 98 }, { x: 50, y: 106 }, { x: 61, y: 98 },
+  { x: 34, y: 136 }, { x: 50, y: 146 }, { x: 66, y: 136 }, { x: 42, y: 156 }, { x: 58, y: 156 },
+];
+
+function GarmentPrint({ print, area }) {
+  if (!print || print === "none") return null;
+  const points = area === "dress" ? DRESS_PRINT_POINTS : TOP_PRINT_POINTS;
+
+  if (print === "stripes") {
+    const box = area === "dress" ? { x: 24, y: 88, w: 52, h: 78 } : { x: 31, y: 88, w: 38, h: 38 };
+    const rows = area === "dress" ? 7 : 4;
+    return (
+      <g opacity="0.85">
+        {Array.from({ length: rows }).map((_, i) => (
+          <rect key={i} x={box.x} y={box.y + (i * box.h) / rows} width={box.w} height={box.h / rows / 2.4} fill="#FFFFFF" />
+        ))}
+      </g>
+    );
+  }
+
+  return (
+    <>
+      {points.map((p, i) => {
+        if (print === "flowers") {
+          return (
+            <g key={i} transform={`translate(${p.x} ${p.y})`}>
+              {[0, 72, 144, 216, 288].map((deg) => (
+                <ellipse key={deg} cx="0" cy="-1.6" rx="1.1" ry="1.6" fill="#FFD9E8" opacity="0.95" transform={`rotate(${deg})`} />
+              ))}
+              <circle r="1" fill="#FFEB99" />
+            </g>
+          );
+        }
+        if (print === "hearts") {
+          return (
+            <path
+              key={i}
+              d={`M${p.x} ${p.y + 2.4} C${p.x - 3.4} ${p.y - 1.6} ${p.x - 1} ${p.y - 4.2} ${p.x} ${p.y - 1.6} C${p.x + 1} ${p.y - 4.2} ${p.x + 3.4} ${p.y - 1.6} ${p.x} ${p.y + 2.4} Z`}
+              fill="#FFAFC4"
+              opacity="0.95"
+            />
+          );
+        }
+        if (print === "stars") {
+          return (
+            <path
+              key={i}
+              transform={`translate(${p.x} ${p.y})`}
+              d="M0,-2 L0.6,-0.6 L2,-0.6 L0.9,0.4 L1.3,1.8 L0,1 L-1.3,1.8 L-0.9,0.4 L-2,-0.6 L-0.6,-0.6 Z"
+              fill="#FFF3B0"
+              opacity="0.95"
+            />
+          );
+        }
+        return null;
+      })}
+    </>
+  );
+}
+
+function PaperDoll({
+  skin,
+  hairStyle,
+  hairColor,
+  outfitType = "separates",
+  top,
+  bottom,
+  dress,
+  shoes,
+  shoeStyle = "flats",
+  lip,
+  blush,
+  accessory,
+  accentColor,
+  pose = "still",
+  print = "none",
+}) {
+  const walking = pose === "walk";
+  const uid = useId();
+  const topClipId = `top-clip-${uid}`;
+  const dressClipId = `dress-clip-${uid}`;
+  return (
+    <svg viewBox="0 0 100 220" className="w-full h-full">
+      <defs>
+        <clipPath id={topClipId}>
+          <path d="M34 86 Q50 80 66 86 L69 100 L60 96 L60 126 L40 126 L40 96 L31 100 Z" />
+        </clipPath>
+        <clipPath id={dressClipId}>
+          <path d="M36 120 L64 120 L76 164 L24 164 Z" />
+        </clipPath>
+      </defs>
+      <ellipse cx="50" cy="192" rx="20" ry="5" fill="#000" opacity="0.25" />
+      <g style={walking ? { transformOrigin: "44px 138px", animation: "legSwingL 0.5s ease-in-out infinite" } : undefined}>
+        <rect x="40" y="140" width="8" height="46" rx="4" fill={skin} />
+      </g>
+      <g style={walking ? { transformOrigin: "56px 138px", animation: "legSwingR 0.5s ease-in-out infinite" } : undefined}>
+        <rect x="52" y="140" width="8" height="46" rx="4" fill={skin} />
+      </g>
+      <g style={walking ? { transformOrigin: "31px 96px", animation: "armSwingL 0.5s ease-in-out infinite" } : undefined}>
+        <rect x="27" y="94" width="8" height="42" rx="4" fill={skin} />
+      </g>
+      <g style={walking ? { transformOrigin: "69px 96px", animation: "armSwingR 0.5s ease-in-out infinite" } : undefined}>
+        <rect x="65" y="94" width="8" height="42" rx="4" fill={skin} />
+      </g>
+      <rect x="37" y="88" width="26" height="40" rx="8" fill={skin} />
+      <rect x="44" y="70" width="12" height="12" fill={skin} />
+      <Hair style={hairStyle} color={hairColor} />
+      <circle cx="50" cy="53" r="21" fill={skin} />
+      <circle cx="43" cy="46" r="6" fill="#fff" opacity="0.14" />
+      <Shoe style={shoeStyle} cx={44} color={shoes} />
+      <Shoe style={shoeStyle} cx={56} color={shoes} />
+      {outfitType === "dress" ? (
+        <>
+          <path d="M36 120 L64 120 L76 164 L24 164 Z" fill={dress} />
+          <g clipPath={`url(#${dressClipId})`}>
+            <GarmentPrint print={print} area="dress" />
+          </g>
+        </>
+      ) : (
+        <>
+          <path d="M35 118 L65 118 L73 160 L27 160 Z" fill={bottom} />
+          <path d="M34 86 Q50 80 66 86 L69 100 L60 96 L60 126 L40 126 L40 96 L31 100 Z" fill={top} />
+          <g clipPath={`url(#${topClipId})`}>
+            <GarmentPrint print={print} area="top" />
+          </g>
+        </>
+      )}
+      {blush && (
+        <>
+          <ellipse cx="38" cy="58" rx="4" ry="2.5" fill={blush} opacity="0.55" />
+          <ellipse cx="62" cy="58" rx="4" ry="2.5" fill={blush} opacity="0.55" />
+        </>
+      )}
+      <circle cx="43" cy="52" r="2" fill="#2B2233" />
+      <circle cx="57" cy="52" r="2" fill="#2B2233" />
+      <path d="M44 61 Q50 65 56 61" stroke={lip || "#B97A6E"} strokeWidth="2.2" fill="none" strokeLinecap="round" />
+      <Accessory type={accessory} color={accentColor} />
+    </svg>
+  );
+}
+
+// ---------- small UI helpers ----------
+function ItemIcon({ kind, color }) {
+  if (!kind) return null;
+  switch (kind) {
+    case "accessory":
+      return (
+        <svg viewBox="0 0 24 24" className="w-6 h-6">
+          <path d="M12 12 L4 6 L4 10 L2 12 L4 14 L4 18 Z" fill={color} stroke="rgba(0,0,0,0.25)" strokeWidth="0.5" />
+          <path d="M12 12 L20 6 L20 10 L22 12 L20 14 L20 18 Z" fill={color} stroke="rgba(0,0,0,0.25)" strokeWidth="0.5" />
+          <circle cx="12" cy="12" r="2.4" fill={color} stroke="rgba(0,0,0,0.25)" strokeWidth="0.5" />
+        </svg>
+      );
+    case "top":
+      return (
+        <svg viewBox="0 0 24 24" className="w-6 h-6">
+          <path d="M8 3 L4 6 L6 9 L8 7.5 L8 20 L16 20 L16 7.5 L18 9 L20 6 L16 3 Q12 5.5 8 3 Z" fill={color} stroke="rgba(0,0,0,0.25)" strokeWidth="0.5" />
+        </svg>
+      );
+    case "bottom":
+      return (
+        <svg viewBox="0 0 24 24" className="w-6 h-6">
+          <path d="M6 4 L18 4 L18 20 L13 20 L12 10 L11 20 L6 20 Z" fill={color} stroke="rgba(0,0,0,0.25)" strokeWidth="0.5" />
+        </svg>
+      );
+    case "dress":
+      return (
+        <svg viewBox="0 0 24 24" className="w-6 h-6">
+          <path d="M9 3 L15 3 L16 8 L21 21 L3 21 L8 8 Z" fill={color} stroke="rgba(0,0,0,0.25)" strokeWidth="0.5" />
+        </svg>
+      );
+    case "shoe":
+      return (
+        <svg viewBox="0 0 24 24" className="w-6 h-6">
+          <path d="M3 18 Q3 14 7 14 L10 14 L14 10 L19 13 Q22 14.5 22 18 Z" fill={color} stroke="rgba(0,0,0,0.25)" strokeWidth="0.5" />
+        </svg>
+      );
+    case "hair":
+      return (
+        <svg viewBox="0 0 24 24" className="w-6 h-6">
+          <path d="M12 2 Q20 2 20 11 Q20 17 16 21 Q17 15 14 13 Q15 18 11 20 Q13 14 10 12 Q10 17 6 19 Q9 14 6 11 Q4 6 12 2 Z" fill={color} stroke="rgba(0,0,0,0.25)" strokeWidth="0.5" />
+        </svg>
+      );
+    default:
+      return null;
+  }
+}
+
+function SwatchRow({ label, options, value, onChange, getColor, getKey, getLabel, plain = false, icon = null }) {
+  const swatchButton = (opt) => {
+    const key = getKey ? getKey(opt) : opt;
+    const color = getColor ? getColor(opt) : opt;
+    const selected = value === key;
+    const isNone = key === "" || key === "none";
+    if (plain) {
+      return (
+        <button
+          key={key === "" ? "none" : key}
+          onClick={() => onChange(key)}
+          aria-label={getLabel ? getLabel(opt) : key || "None"}
+          className="relative flex flex-col items-center gap-1"
+        >
+          <div
+            className="w-10 h-10 rounded-full transition-transform flex items-center justify-center text-[9px] font-bold text-white/50"
+            style={{
+              background: isNone ? "rgba(255,255,255,0.06)" : color,
+              border: selected ? `3px solid ${GOLD}` : "3px solid rgba(255,255,255,0.18)",
+              transform: selected ? "scale(1.14) translateY(-2px)" : "scale(1)",
+              boxShadow: selected && !isNone ? `0 0 14px ${color}99` : "0 2px 3px rgba(0,0,0,0.25)",
+            }}
+          >
+            {isNone ? "off" : ""}
+          </div>
+        </button>
+      );
+    }
+    // shelf item: garment-shaped icon standing on a wooden plank
+    return (
+      <button
+        key={key === "" ? "none" : key}
+        onClick={() => onChange(key)}
+        aria-label={getLabel ? getLabel(opt) : key || "None"}
+        className="relative flex flex-col items-center"
+      >
+        <div
+          className="w-11 h-11 rounded-lg flex items-center justify-center mb-1.5 transition-transform"
+          style={{
+            background: isNone ? "rgba(255,255,255,0.05)" : "rgba(255,255,255,0.9)",
+            border: selected ? `3px solid ${GOLD}` : "2px solid rgba(255,255,255,0.15)",
+            transform: selected ? "scale(1.14) translateY(-3px)" : "scale(1)",
+            boxShadow: selected ? `0 0 14px ${color}99` : "0 3px 4px rgba(0,0,0,0.35)",
+          }}
+        >
+          {isNone ? <span className="text-[9px] font-bold text-slate-500">off</span> : <ItemIcon kind={icon} color={color} />}
+        </div>
+        {/* wooden shelf ledge this item sits on */}
+        <div
+          className="w-11 h-2 rounded-sm"
+          style={{
+            background: "linear-gradient(180deg, #a9784f, #7a5233)",
+            boxShadow: "0 2px 2px rgba(0,0,0,0.4)",
+          }}
+        />
+      </button>
+    );
+  };
+
+  if (plain) {
+    return (
+      <div className="mb-5">
+        <div className="text-[11px] tracking-[0.14em] uppercase text-white/50 mb-2 font-semibold">{label}</div>
+        <div className="flex flex-wrap gap-3">{options.map(swatchButton)}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mb-5">
+      <div className="text-[11px] tracking-[0.14em] uppercase text-white/50 mb-2 font-semibold">{label}</div>
+      <div
+        className="relative rounded-xl p-3 pt-5"
+        style={{
+          background: "linear-gradient(180deg, #3a2a1d, #2a1e15)",
+          border: "1px solid rgba(255,255,255,0.08)",
+        }}
+      >
+        {/* back wall panel lines for a shop-shelf feel */}
+        <div className="absolute inset-2 rounded-lg pointer-events-none" style={{ background: "repeating-linear-gradient(180deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 1px, transparent 1px, transparent 22px)" }} />
+        <div className="relative flex flex-wrap gap-3">{options.map(swatchButton)}</div>
+        <div
+          className="absolute left-0 right-0 bottom-0 h-1 rounded-b-xl"
+          style={{ background: "rgba(255,255,255,0.15)" }}
+        />
+      </div>
+    </div>
+  );
+}
+function PillRow({ label, options, value, onChange, formatLabel }) {
+  return (
+    <div className="mb-4">
+      <div className="text-[11px] tracking-[0.14em] uppercase text-white/50 mb-2 font-semibold">{label}</div>
+      <div className="flex flex-wrap gap-2">
+        {options.map((opt) => {
+          const active = value === opt;
+          return (
+            <button
+              key={opt}
+              onClick={() => onChange(opt)}
+              className="px-3 py-1.5 rounded-full text-xs font-bold capitalize transition-colors"
+              style={{
+                background: active ? GOLD : "rgba(255,255,255,0.08)",
+                color: active ? STAGE_BG_2 : "rgba(255,255,255,0.7)",
+              }}
+            >
+              {formatLabel ? formatLabel(opt) : opt}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function StoreContent({ activeStore, outfit, setOutfit, character }) {
+  if (activeStore === "skin") {
+    return (
+      <SwatchRow
+        label="Skin tone"
+        options={SKIN_TONES.map((h) => ({ hex: h }))}
+        value={outfit.skin}
+        getKey={(o) => o.hex}
+        getColor={(o) => o.hex}
+        onChange={(hex) => setOutfit((o) => ({ ...o, skin: hex }))}
+        plain
+      />
+    );
+  }
+  if (activeStore === "hair") {
+    return (
+      <>
+        <SwatchRow
+          label="Hair color"
+          options={HAIR_COLORS.map((h) => ({ hex: h }))}
+          value={outfit.hairColor}
+          getKey={(o) => o.hex}
+          getColor={(o) => o.hex}
+          onChange={(hex) => setOutfit((o) => ({ ...o, hairColor: hex }))}
+          icon="hair"
+        />
+        <PillRow
+          label="Hairstyle"
+          options={HAIR_STYLES}
+          value={outfit.hairStyle || character.hairStyle}
+          onChange={(s) => setOutfit((o) => ({ ...o, hairStyle: s }))}
+          formatLabel={(s) => (s === "twintails" ? "twin-tails" : s)}
+        />
+      </>
+    );
+  }
+  if (activeStore === "makeup") {
+    return (
+      <>
+        <SwatchRow
+          label="Lip color"
+          options={LIP_COLORS.map((h) => ({ hex: h }))}
+          value={outfit.lip}
+          getKey={(o) => o.hex}
+          getColor={(o) => o.hex}
+          onChange={(hex) => setOutfit((o) => ({ ...o, lip: hex }))}
+          plain
+        />
+        <SwatchRow
+          label="Blush"
+          options={BLUSH_COLORS.map((h) => ({ hex: h }))}
+          value={outfit.blush}
+          getKey={(o) => o.hex}
+          getColor={(o) => o.hex}
+          onChange={(hex) => setOutfit((o) => ({ ...o, blush: hex }))}
+          plain
+        />
+      </>
+    );
+  }
+  if (activeStore === "clothing") {
+    return (
+      <>
+        <PillRow
+          label="Style"
+          options={["separates", "dress"]}
+          value={outfit.outfitType}
+          onChange={(t) => setOutfit((o) => ({ ...o, outfitType: t }))}
+          formatLabel={(t) => (t === "separates" ? "Top & Bottom" : "Dress")}
+        />
+        {outfit.outfitType === "dress" ? (
+          <SwatchRow
+            label="Dress color"
+            options={RAINBOW.concat(NEUTRALS.map((h) => ({ hex: h })))}
+            value={outfit.dress}
+            getKey={(o) => o.hex}
+            getColor={(o) => o.hex}
+            getLabel={(o) => o.name || o.hex}
+            onChange={(hex) => setOutfit((o) => ({ ...o, dress: hex }))}
+            icon="dress"
+          />
+        ) : (
+          <>
+            <SwatchRow
+              label="Top"
+              options={RAINBOW.concat(NEUTRALS.map((h) => ({ hex: h })))}
+              value={outfit.top}
+              getKey={(o) => o.hex}
+              getColor={(o) => o.hex}
+              getLabel={(o) => o.name || o.hex}
+              onChange={(hex) => setOutfit((o) => ({ ...o, top: hex }))}
+              icon="top"
+            />
+            <SwatchRow
+              label="Bottom"
+              options={RAINBOW.concat(NEUTRALS.map((h) => ({ hex: h })))}
+              value={outfit.bottom}
+              getKey={(o) => o.hex}
+              getColor={(o) => o.hex}
+              getLabel={(o) => o.name || o.hex}
+              onChange={(hex) => setOutfit((o) => ({ ...o, bottom: hex }))}
+              icon="bottom"
+            />
+          </>
+        )}
+        <PillRow
+          label="Print"
+          options={PRINTS}
+          value={outfit.print}
+          onChange={(p) => setOutfit((o) => ({ ...o, print: p }))}
+          formatLabel={(p) => (p === "none" ? "Plain" : p[0].toUpperCase() + p.slice(1))}
+        />
+      </>
+    );
+  }
+  if (activeStore === "accessories") {
+    return (
+      <SwatchRow
+        label="Accessory"
+        options={ACCESSORIES.map((a) => ({ key: a }))}
+        value={outfit.accessory}
+        getKey={(o) => o.key}
+        getColor={() => "#EADFF5"}
+        getLabel={(o) => o.key}
+        onChange={(a) => setOutfit((o) => ({ ...o, accessory: a }))}
+        icon="accessory"
+      />
+    );
+  }
+  if (activeStore === "shoes") {
+    return (
+      <>
+        <PillRow label="Shoe style" options={SHOE_STYLES} value={outfit.shoeStyle} onChange={(s) => setOutfit((o) => ({ ...o, shoeStyle: s }))} />
+        <SwatchRow
+          label="Shoe color"
+          options={NEUTRALS.concat(RAINBOW.map((r) => r.hex)).map((h) => ({ hex: h }))}
+          value={outfit.shoes}
+          getKey={(o) => o.hex}
+          getColor={(o) => o.hex}
+          onChange={(hex) => setOutfit((o) => ({ ...o, shoes: hex }))}
+          icon="shoe"
+        />
+      </>
+    );
+  }
+  return null;
+}
+
+// ---------- Main app ----------
+function RainbowRunway() {
+  const [screen, setScreen] = useState("select"); // select | map | walk | result
+  const [character, setCharacter] = useState(null);
+  const [round, setRound] = useState(1);
+  const [totalScore, setTotalScore] = useState(0);
+  const [theme, setTheme] = useState(pickTheme());
+  const [outfit, setOutfit] = useState(defaultOutfitFor(CHARACTERS[0]));
+  const [rivals, setRivals] = useState(generateRivals());
+  const [results, setResults] = useState(null); // sorted [{name,score,isPlayer,dollProps}]
+
+  const [playerPos, setPlayerPos] = useState({ x: 50, y: 45 });
+  const [isMoving, setIsMoving] = useState(false);
+  const [rivalsMoving, setRivalsMoving] = useState(false);
+  const [judging, setJudging] = useState(false);
+  const [walkQueue, setWalkQueue] = useState([]);
+  const [walkIndex, setWalkIndex] = useState(0);
+  const [userRatings, setUserRatings] = useState({});
+  const [arrived, setArrived] = useState(false);
+
+  // advance the walking doll to center stage, then reveal the star-rating prompt
+  useEffect(() => {
+    if (screen !== "walk") return;
+    setArrived(false);
+    const id = setTimeout(() => setArrived(true), 1500);
+    return () => clearTimeout(id);
+  }, [screen, walkIndex]);
+  const [activeStore, setActiveStore] = useState(null);
+  const [peekRival, setPeekRival] = useState(null);
+  const [shopSeconds, setShopSeconds] = useState(180);
+  const moveTimer = useRef(null);
+  const runwayFired = useRef(false);
+
+  // 3-minute shopping clock — when it hits 0, everyone heads to the runway automatically
+  useEffect(() => {
+    if (screen !== "map" || judging) return;
+    if (shopSeconds <= 0) {
+      if (!runwayFired.current) {
+        runwayFired.current = true;
+        hitRunway();
+      }
+      return;
+    }
+    const id = setTimeout(() => setShopSeconds((s) => s - 1), 1000);
+    return () => clearTimeout(id);
+  }, [screen, judging, shopSeconds]);
+
+  // rivals wander between stores and try on new pieces while you shop too
+  useEffect(() => {
+    if (screen !== "map" || judging) return;
+    const id = setInterval(() => {
+      setRivals((prev) => prev.map((r) => ({ ...tryOnRandomPiece(r), ...pick(WANDER_SPOTS) })));
+      setRivalsMoving(true);
+      setTimeout(() => setRivalsMoving(false), 500);
+    }, 2200);
+    return () => clearInterval(id);
+  }, [screen]);
+
+  const accentColor = useMemo(() => (outfit.hairColor === "#3B2A22" ? GOLD : outfit.hairColor), [outfit.hairColor]);
+  const nearRunway = dist(playerPos.x, playerPos.y, RUNWAY_SPOT.x, RUNWAY_SPOT.y) < ARRIVAL_RADIUS;
+  const depthStyle = (y) => {
+    const t = Math.max(0, Math.min(1, y / 100));
+    return { transform: `scale(${(0.82 + t * 0.28).toFixed(2)})`, opacity: 1 };
+  };
+
+  const dollProps = character && {
+    skin: outfit.skin || character.skin,
+    hairStyle: outfit.hairStyle || character.hairStyle,
+    hairColor: outfit.hairColor,
+    outfitType: outfit.outfitType,
+    top: outfit.top,
+    bottom: outfit.bottom,
+    dress: outfit.dress,
+    shoes: outfit.shoes,
+    shoeStyle: outfit.shoeStyle,
+    lip: outfit.lip,
+    blush: outfit.blush,
+    accessory: outfit.accessory,
+    print: outfit.print,
+    accentColor,
+  };
+
+  function startWithCharacter(c) {
+    setCharacter(c);
+    setOutfit(defaultOutfitFor(c));
+    setPlayerPos({ x: 50, y: 45 });
+    setActiveStore(null);
+    setRivals(generateRivals());
+    setShopSeconds(180);
+    runwayFired.current = false;
+    setScreen("map");
+  }
+
+  function movePlayerTo(x, y) {
+    x = Math.max(4, Math.min(96, x));
+    y = Math.max(4, Math.min(94, y));
+    setPlayerPos({ x, y });
+    setIsMoving(true);
+    clearTimeout(moveTimer.current);
+    moveTimer.current = setTimeout(() => setIsMoving(false), 450);
+
+    const arrivedStore = STORE_LOCATIONS.find((s) => dist(x, y, s.x, s.y) < ARRIVAL_RADIUS);
+    setActiveStore(arrivedStore ? arrivedStore.id : null);
+  }
+
+  function handleMapClick(e) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * 100;
+    const y = ((e.clientY - rect.top) / rect.height) * 100;
+    movePlayerTo(x, y);
+  }
+
+  function nudge(dx, dy) {
+    movePlayerTo(playerPos.x + dx, playerPos.y + dy);
+  }
+
+  function hitRunway() {
+    setJudging(true);
+    const SLOT_X = [RUNWAY_SPOT.x - 8, RUNWAY_SPOT.x, RUNWAY_SPOT.x + 8];
+    const contestants = [{ kind: "player" }, ...rivals.map((_, i) => ({ kind: "rival", idx: i }))];
+    const shift = ((round - 1) % contestants.length + contestants.length) % contestants.length;
+    const order = contestants.slice(shift).concat(contestants.slice(0, shift));
+
+    const STEP = 1300;
+    order.forEach((entry, orderIdx) => {
+      setTimeout(() => {
+        if (entry.kind === "player") {
+          setIsMoving(true);
+          movePlayerTo(SLOT_X[0], RUNWAY_SPOT.y + 4);
+        } else {
+          setRivalsMoving(true);
+          setRivals((prev) =>
+            prev.map((pr, idx) => (idx === entry.idx ? { ...pr, x: SLOT_X[entry.idx + 1], y: RUNWAY_SPOT.y + 4 } : pr))
+          );
+          setTimeout(() => setRivalsMoving(false), 500);
+        }
+      }, STEP * (orderIdx + 1));
+    });
+
+    const everyoneArrivedAt = STEP * (order.length + 1) + 300;
+    setTimeout(() => {
+      setIsMoving(false);
+      const queue = order.map((entry) =>
+        entry.kind === "player"
+          ? { name: character.name, doll: dollProps, isPlayer: true }
+          : { name: rivals[entry.idx].name, doll: rivals[entry.idx], isPlayer: false }
+      );
+      setWalkQueue(queue);
+      setWalkIndex(0);
+      setUserRatings({});
+      setScreen("walk");
+    }, everyoneArrivedAt);
+  }
+
+  function rateCurrentWalker(stars) {
+    const current = walkQueue[walkIndex];
+    if (!current) return;
+    const updatedRatings = { ...userRatings, [current.name]: stars };
+    setUserRatings(updatedRatings);
+    setTimeout(() => {
+      if (walkIndex + 1 >= walkQueue.length) {
+        finishJudging(updatedRatings);
+      } else {
+        setWalkIndex((i) => i + 1);
+      }
+    }, 500);
+  }
+
+  function finishJudging(ratingsMap) {
+    const scored = walkQueue
+      .map((entry) => {
+        const algo = scoreContestant(entry.doll, theme);
+        const stars = ratingsMap[entry.name] || 3;
+        const audienceAdjust = (stars - 3) * 6;
+        const score = Math.max(0, Math.min(100, algo + audienceAdjust));
+        return { name: entry.name, score, isPlayer: entry.isPlayer, doll: entry.doll, stars };
+      })
+      .sort((a, b) => b.score - a.score);
+    setResults(scored);
+    const playerEntry = scored.find((s) => s.isPlayer);
+    setTotalScore((t) => t + (playerEntry ? playerEntry.score : 0));
+    setJudging(false);
+    setScreen("result");
+  }
+
+  function nextRound() {
+    setTheme(pickTheme());
+    setRivals(generateRivals());
+    setResults(null);
+    setShopSeconds(180);
+    runwayFired.current = false;
+    setRound((r) => r + 1);
+    setPlayerPos({ x: 50, y: 45 });
+    setActiveStore(null);
+    setScreen("map");
+  }
+
+  function restart() {
+    setScreen("select");
+    setCharacter(null);
+    setRound(1);
+    setTotalScore(0);
+    setTheme(pickTheme());
+    setResults(null);
+    setActiveStore(null);
+  }
+
+  const playerRank = results ? results.findIndex((r) => r.isPlayer) + 1 : null;
+  const medalColor = (rank) => (rank === 1 ? GOLD : rank === 2 ? SILVER : rank === 3 ? BRONZE : "rgba(255,255,255,0.3)");
+  const ordinal = (n) => (n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`);
+
+  return (
+    <div
+      className="w-full flex items-center justify-center p-4"
+      style={{ minHeight: "680px", background: `radial-gradient(circle at 50% -10%, ${STAGE_BG} 0%, ${STAGE_BG_2} 70%)`, fontFamily: "'Nunito', system-ui, sans-serif" }}
+    >
+      <style>{`
+        .display-font { font-family: 'Baloo 2', system-ui, sans-serif; }
+        @keyframes shimmer { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+        @keyframes legSwingL { 0%,100% { transform: rotate(-16deg);} 50% { transform: rotate(16deg);} }
+        @keyframes legSwingR { 0%,100% { transform: rotate(16deg);} 50% { transform: rotate(-16deg);} }
+        @keyframes armSwingL { 0%,100% { transform: rotate(14deg);} 50% { transform: rotate(-14deg);} }
+        @keyframes armSwingR { 0%,100% { transform: rotate(-14deg);} 50% { transform: rotate(14deg);} }
+        @keyframes pulseRing { 0% { box-shadow: 0 0 0 0 rgba(255,210,63,0.5);} 100% { box-shadow: 0 0 0 14px rgba(255,210,63,0);} }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+      `}</style>
+
+      <div className="w-full max-w-md overflow-hidden shadow-2xl" style={{ borderRadius: "28px", background: STAGE_BG_2, border: "1px solid rgba(255,255,255,0.06)" }}>
+        <div className="px-5 pt-5 pb-4 flex items-center justify-between">
+          <div>
+            <div className="display-font text-white text-xl font-extrabold leading-tight">Rainbow Runway</div>
+            <div className="text-white/40 text-xs font-semibold tracking-wide">Style Showdown</div>
+          </div>
+          {screen !== "select" && (
+            <div className="text-right">
+              <div className="text-[10px] uppercase tracking-widest text-white/40 font-bold">Round {round}</div>
+              <div className="flex items-center gap-1 justify-end" style={{ color: GOLD }}>
+                <Star size={14} fill={GOLD} strokeWidth={0} />
+                <span className="font-extrabold text-sm">{totalScore}</span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* SELECT SCREEN */}
+        {screen === "select" && (
+          <div className="px-5 pb-6">
+            <p className="text-white/70 text-sm mb-4">Pick your model to enter the town.</p>
+            <div className="grid grid-cols-2 gap-3">
+              {CHARACTERS.map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => startWithCharacter(c)}
+                  className="rounded-2xl p-3 flex flex-col items-center gap-2 transition-transform active:scale-95"
+                  style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.08)" }}
+                >
+                  <div className="w-20 h-32">
+                    <PaperDoll
+                      skin={c.skin}
+                      hairStyle={c.hairStyle}
+                      hairColor={c.hairColor || "#3B2A22"}
+                      top={NEUTRALS[1]}
+                      bottom={NEUTRALS[3]}
+                      shoes={NEUTRALS[0]}
+                      shoeStyle="flats"
+                      lip={LIP_COLORS[0]}
+                      accessory="none"
+                      accentColor={GOLD}
+                    />
+                  </div>
+                  <span className="display-font text-white font-bold text-sm">{c.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* MAP SCREEN */}
+        {screen === "map" && character && (
+          <div className="px-5 pb-6">
+            <div
+              className="rounded-2xl mb-3 p-2.5 flex items-center gap-2"
+              style={{ background: `${theme.hex}22`, border: `1px solid ${theme.hex}66` }}
+            >
+              <Sparkles size={16} color={theme.hex} />
+              <div className="text-xs flex-1">
+                <span className="text-white/50">Tonight's team: </span>
+                <span className="display-font font-extrabold" style={{ color: theme.hex }}>{theme.name}</span>
+              </div>
+              <div
+                className="display-font text-xs font-extrabold px-2 py-1 rounded-full"
+                style={{
+                  background: shopSeconds <= 30 ? "#FF4D6D33" : "rgba(255,255,255,0.08)",
+                  color: shopSeconds <= 30 ? "#FF4D6D" : "white",
+                }}
+              >
+                {String(Math.floor(shopSeconds / 60)).padStart(1, "0")}:{String(shopSeconds % 60).padStart(2, "0")}
+              </div>
+            </div>
+
+            <div
+              className="relative w-full rounded-2xl overflow-hidden select-none"
+              style={{ height: "30rem", background: "linear-gradient(180deg, #7FC7EC 0%, #BFE4F5 30%, #BFE4F5 32%, transparent 32%)", touchAction: "none" }}
+              onClick={handleMapClick}
+            >
+              {/* sky */}
+              <div className="absolute inset-x-0 top-0" style={{ height: "32%", background: "linear-gradient(180deg, #6EC0EA 0%, #BFE4F5 100%)" }}>
+                <div className="absolute w-10 h-10 rounded-full" style={{ left: "78%", top: "14%", background: "#FFE9A8", boxShadow: "0 0 24px #FFE9A8" }} />
+                {/* distant hills */}
+                <div className="absolute inset-x-0 bottom-0 h-8" style={{ background: "#8FBF8A", clipPath: "polygon(0% 100%, 0% 40%, 15% 60%, 30% 20%, 48% 55%, 65% 15%, 82% 50%, 100% 30%, 100% 100%)" }} />
+              </div>
+
+              {/* ground / grass base */}
+              <div className="absolute inset-x-0 bottom-0" style={{ top: "32%", background: "linear-gradient(180deg, #A9D98C 0%, #7FBF6E 40%, #6BAD5C 100%)" }} />
+
+              {/* perspective walking path — narrower near the horizon, wide up close, so it visibly recedes */}
+              <div
+                className="absolute inset-x-0 bottom-0"
+                style={{
+                  top: "32%",
+                  clipPath: "polygon(42% 0%, 58% 0%, 88% 100%, 12% 100%)",
+                  background: "linear-gradient(180deg, #E8D4A8 0%, #D8BE8A 50%, #C7A96F 100%)",
+                }}
+              >
+                {/* cross-lines that converge toward the horizon, faking perspective depth */}
+                {Array.from({ length: 9 }).map((_, i) => (
+                  <div
+                    key={`grid-${i}`}
+                    className="absolute left-0 right-0"
+                    style={{ top: `${(i / 9) * 100}%`, height: "1px", background: "rgba(255,255,255,0.35)" }}
+                  />
+                ))}
+              </div>
+
+              {/* scenery: lamp posts */}
+              {[12, 88].map((lx) => (
+                <div key={`lamp-${lx}`} className="absolute -translate-x-1/2" style={{ left: `${lx}%`, top: "38%" }}>
+                  <div style={depthStyle(38)}>
+                    <div className="w-1 h-10 mx-auto" style={{ background: "rgba(255,255,255,0.5)" }} />
+                    <div className="w-3 h-3 rounded-full -mt-1 mx-auto" style={{ background: GOLD, boxShadow: `0 0 10px ${GOLD}` }} />
+                  </div>
+                </div>
+              ))}
+
+              {/* scenery: potted plants */}
+              {[
+                { x: 30, y: 30 }, { x: 70, y: 30 },
+                { x: 30, y: 72 }, { x: 70, y: 72 },
+              ].map((p, i) => (
+                <div key={`plant-${i}`} className="absolute -translate-x-1/2" style={{ left: `${p.x}%`, top: `${p.y}%` }}>
+                  <div style={depthStyle(p.y)}>
+                    <div className="w-4 h-4 rounded-full mx-auto" style={{ background: "#3FA85C", opacity: 0.9 }} />
+                    <div className="w-3 h-2 rounded-b-sm mx-auto" style={{ background: "#8a5a3a" }} />
+                  </div>
+                </div>
+              ))}
+
+              {/* scenery: fountain in the town center */}
+              <div className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center" style={{ left: "50%", top: "68%" }}>
+                <div
+                  className="w-10 h-10 rounded-full flex items-center justify-center"
+                  style={{ background: "radial-gradient(circle, #6FD8E8 0%, #3FC1D3 70%)", border: "2px solid rgba(255,255,255,0.5)", animation: "shimmer 2.2s ease-in-out infinite" }}
+                >
+                  <div className="w-3 h-3 rounded-full" style={{ background: "white", opacity: 0.7 }} />
+                </div>
+              </div>
+
+              {/* scenery: benches */}
+              {[
+                { x: 20, y: 82 }, { x: 80, y: 82 },
+              ].map((b, i) => (
+                <div key={`bench-${i}`} className="absolute -translate-x-1/2" style={{ left: `${b.x}%`, top: `${b.y}%` }}>
+                  <div className="w-8 h-2 rounded-sm" style={{ ...depthStyle(b.y), background: "#a9784f" }} />
+                </div>
+              ))}
+
+              {/* stores */}
+              {STORE_LOCATIONS.map((s) => (
+                <button
+                  key={s.id}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    movePlayerTo(s.x, s.y);
+                  }}
+                  className="absolute flex flex-col items-center gap-1 -translate-x-1/2 -translate-y-1/2"
+                  style={{ left: `${s.x}%`, top: `${s.y}%` }}
+                >
+                  <div className="flex flex-col items-center gap-1" style={depthStyle(s.y)}>
+                    <div
+                      className="w-11 h-11 rounded-2xl flex items-center justify-center text-lg font-extrabold"
+                      style={{ background: s.color, color: STAGE_BG_2, boxShadow: `0 4px 14px ${s.color}55` }}
+                    >
+                      {s.label[0]}
+                    </div>
+                    <span className="text-[9px] font-bold text-white/70 bg-black/30 px-1.5 py-0.5 rounded-full whitespace-nowrap">{s.label}</span>
+                  </div>
+                </button>
+              ))}
+
+              {/* rivals shopping and wandering the map too — tap to see their outfit */}
+              {rivals.map((r) => (
+                <button
+                  key={r.name}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPeekRival(r);
+                  }}
+                  className="absolute w-9 h-16 -translate-x-1/2 -translate-y-full opacity-90 flex flex-col items-center"
+                  style={{ left: `${r.x}%`, top: `${r.y}%`, transition: "left 1.3s ease, top 1.3s ease" }}
+                >
+                  <span className="text-[8px] font-bold text-white/70 bg-black/40 px-1 rounded-full mb-0.5 whitespace-nowrap">{r.name}</span>
+                  <div className="w-full h-full" style={depthStyle(r.y)}>
+                    <PaperDoll {...r} accentColor={r.hairColor} pose={rivalsMoving ? "walk" : "still"} />
+                  </div>
+                </button>
+              ))}
+
+              {/* runway gate */}
+              <div
+                className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1"
+                style={{ left: `${RUNWAY_SPOT.x}%`, top: `${RUNWAY_SPOT.y}%` }}
+              >
+                <div
+                  className="w-14 h-8 rounded-xl flex items-center justify-center"
+                  style={{
+                    background: `linear-gradient(90deg, ${RAINBOW.map((r) => r.hex).join(",")})`,
+                    animation: nearRunway ? "pulseRing 1.1s infinite" : "none",
+                  }}
+                >
+                  <span className="display-font text-[10px] font-extrabold" style={{ color: STAGE_BG_2 }}>RUNWAY</span>
+                </div>
+              </div>
+
+              {/* player avatar */}
+              <div
+                className="absolute w-11 h-20 -translate-x-1/2 -translate-y-full z-10"
+                style={{ left: `${playerPos.x}%`, top: `${playerPos.y}%`, transition: "left 0.45s ease, top 0.45s ease" }}
+              >
+                <div className="w-full h-full" style={depthStyle(playerPos.y)}>
+                  <PaperDoll {...dollProps} pose={isMoving ? "walk" : "still"} />
+                </div>
+              </div>
+            </div>
+
+            {/* d-pad */}
+            <div className="flex items-center justify-center gap-2 mt-3">
+              <button onClick={() => nudge(-10, 0)} className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: "rgba(255,255,255,0.08)" }}>
+                <ArrowLeft size={16} color="white" />
+              </button>
+              <div className="flex flex-col gap-2">
+                <button onClick={() => nudge(0, -10)} className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: "rgba(255,255,255,0.08)" }}>
+                  <ArrowUp size={16} color="white" />
+                </button>
+                <button onClick={() => nudge(0, 10)} className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: "rgba(255,255,255,0.08)" }}>
+                  <ArrowDown size={16} color="white" />
+                </button>
+              </div>
+              <button onClick={() => nudge(10, 0)} className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: "rgba(255,255,255,0.08)" }}>
+                <ArrowRight size={16} color="white" />
+              </button>
+              <span className="text-white/40 text-[11px] ml-2">Shop before the clock runs out — runway starts automatically</span>
+            </div>
+
+            {/* store bottom-sheet */}
+            {activeStore && (
+              <div
+                className="fixed inset-0 z-30 flex items-end justify-center bg-black/60"
+                onClick={() => setActiveStore(null)}
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-w-md rounded-t-3xl p-5 overflow-y-auto"
+                  style={{ maxHeight: "75vh", background: STAGE_BG_2, border: "1px solid rgba(255,255,255,0.08)" }}
+                >
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="display-font text-white font-extrabold text-base">
+                      {STORE_LOCATIONS.find((s) => s.id === activeStore)?.label}
+                    </div>
+                    <button onClick={() => setActiveStore(null)} className="w-8 h-8 rounded-full flex items-center justify-center" style={{ background: "rgba(255,255,255,0.08)" }}>
+                      <X size={16} color="white" />
+                    </button>
+                  </div>
+                  <div className="flex gap-4">
+                    <div className="w-20 h-36 shrink-0 rounded-xl flex items-center justify-center" style={{ background: "rgba(255,255,255,0.04)" }}>
+                      <div className="w-16 h-32">
+                        <PaperDoll {...dollProps} />
+                      </div>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <StoreContent activeStore={activeStore} outfit={outfit} setOutfit={setOutfit} character={character} />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* rival peek card */}
+            {peekRival && (
+              <div
+                className="fixed inset-0 z-30 flex items-end justify-center bg-black/60"
+                onClick={() => setPeekRival(null)}
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-w-md rounded-t-3xl p-5 overflow-y-auto"
+                  style={{ maxHeight: "75vh", background: STAGE_BG_2, border: "1px solid rgba(255,255,255,0.08)" }}
+                >
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="display-font text-white font-extrabold text-base">{peekRival.name}'s look</div>
+                    <button onClick={() => setPeekRival(null)} className="w-8 h-8 rounded-full flex items-center justify-center" style={{ background: "rgba(255,255,255,0.08)" }}>
+                      <X size={16} color="white" />
+                    </button>
+                  </div>
+                  <div className="flex gap-4 items-center">
+                    <div className="w-24 h-44 shrink-0 rounded-xl flex items-center justify-center" style={{ background: "rgba(255,255,255,0.04)" }}>
+                      <div className="w-20 h-40">
+                        <PaperDoll {...peekRival} accentColor={peekRival.hairColor} />
+                      </div>
+                    </div>
+                    <div className="flex-1 min-w-0 text-white/70 text-sm space-y-1.5">
+                      <div>Style: <span className="text-white font-semibold capitalize">{peekRival.outfitType === "dress" ? "Dress" : "Top & Bottom"}</span></div>
+                      <div>Hair: <span className="text-white font-semibold capitalize">{peekRival.hairStyle}</span></div>
+                      <div>Shoes: <span className="text-white font-semibold capitalize">{peekRival.shoeStyle}</span></div>
+                      <div>Accessory: <span className="text-white font-semibold capitalize">{peekRival.accessory}</span></div>
+                      <div className="text-white/40 text-xs pt-1">Still shopping — their look may change before the runway!</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* WALK SCREEN */}
+        {screen === "walk" && character && walkQueue[walkIndex] && (
+          <div className="px-5 pb-8 pt-2">
+            <div className="text-center text-white/40 text-[11px] mb-2 display-font font-bold tracking-wide">
+              Walk {walkIndex + 1} of {walkQueue.length}
+            </div>
+            <div className="relative h-72 rounded-2xl overflow-hidden" style={{ background: "linear-gradient(180deg, #2A1F3D 0%, #171022 100%)" }}>
+              <div
+                className="absolute left-1/2 -translate-x-1/2 right-4 w-1.5 top-4 bottom-4 rounded-full"
+                style={{
+                  background: `linear-gradient(180deg, ${RAINBOW.map((r) => r.hex).join(",")})`,
+                  boxShadow: `0 0 18px 2px ${theme.hex}aa`,
+                  animation: "shimmer 1s ease-in-out infinite",
+                }}
+              />
+              <div
+                className="absolute left-1/2 -translate-x-1/2 w-24 h-44"
+                style={{ bottom: arrived ? "62%" : "3%", transition: "bottom 1.5s ease" }}
+              >
+                <PaperDoll {...walkQueue[walkIndex].doll} pose="walk" />
+              </div>
+            </div>
+
+            <div className="text-center mt-3">
+              <div className="display-font text-white font-extrabold text-base">
+                {walkQueue[walkIndex].name}
+                {walkQueue[walkIndex].isPlayer ? " (you)" : ""}
+              </div>
+              {arrived ? (
+                <>
+                  <p className="text-white/40 text-xs mt-1 mb-2">Rate this look</p>
+                  <div className="flex justify-center gap-1.5">
+                    {[1, 2, 3, 4, 5].map((n) => {
+                      const current = userRatings[walkQueue[walkIndex].name] || 0;
+                      return (
+                        <button key={n} onClick={() => rateCurrentWalker(n)} className="active:scale-90 transition-transform">
+                          <Star size={30} color={GOLD} fill={current >= n ? GOLD : "none"} strokeWidth={1.5} />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : (
+                <p className="text-white/40 text-sm mt-1">Walking the runway…</p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* RESULT SCREEN */}
+        {screen === "result" && character && results && (
+          <div className="px-5 pb-6">
+            <div className="text-center mb-4">
+              <Trophy size={28} color={medalColor(playerRank)} className="mx-auto mb-1" />
+              <div className="display-font text-white font-extrabold text-lg">You placed {ordinal(playerRank)}!</div>
+            </div>
+
+            <div className="space-y-2">
+              {results.map((r, i) => {
+                const rank = i + 1;
+                return (
+                  <div
+                    key={r.name}
+                    className="flex items-center gap-3 rounded-2xl p-2.5"
+                    style={{
+                      background: r.isPlayer ? `${GOLD}1a` : "rgba(255,255,255,0.04)",
+                      border: r.isPlayer ? `1px solid ${GOLD}66` : "1px solid rgba(255,255,255,0.06)",
+                    }}
+                  >
+                    <div
+                      className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0"
+                      style={{ background: medalColor(rank), color: STAGE_BG_2 }}
+                    >
+                      {rank}
+                    </div>
+                    <div className="w-9 h-16 shrink-0">
+                      <PaperDoll {...r.doll} accentColor={r.doll.accentColor || r.doll.hairColor} />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="display-font text-white font-bold text-sm truncate">{r.name}{r.isPlayer ? " (you)" : ""}</div>
+                      <div className="flex gap-0.5 mt-0.5">
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <Star key={n} size={11} color={GOLD} fill={(r.stars || 0) >= n ? GOLD : "none"} strokeWidth={1.5} />
+                        ))}
+                      </div>
+                    </div>
+                    <div className="display-font font-extrabold text-sm" style={{ color: GOLD }}>{r.score}</div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex gap-3 mt-6">
+              <button
+                onClick={nextRound}
+                className="display-font flex-1 py-3 rounded-2xl font-extrabold text-sm active:scale-95 transition-transform flex items-center justify-center gap-2"
+                style={{ background: GOLD, color: STAGE_BG_2 }}
+              >
+                <RefreshCw size={16} /> Next Round
+              </button>
+              <button
+                onClick={restart}
+                className="display-font py-3 px-4 rounded-2xl font-extrabold text-sm active:scale-95 transition-transform flex items-center justify-center gap-2"
+                style={{ background: "rgba(255,255,255,0.08)", color: "white" }}
+              >
+                <ChevronLeft size={16} /> Models
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<RainbowRunway />);
+</script>
+</body>
+</html>
