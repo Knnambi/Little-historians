@@ -17,7 +17,8 @@
     "react": "https://esm.sh/react@18.3.1",
     "react-dom": "https://esm.sh/react-dom@18.3.1",
     "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
-    "lucide-react": "https://esm.sh/lucide-react@0.454.0?external=react"
+    "lucide-react": "https://esm.sh/lucide-react@0.454.0?external=react",
+    "three": "https://esm.sh/three@0.160.0"
   }
 }
 </script>
@@ -27,7 +28,7 @@
 <div id="root"></div>
 <script type="text/babel" data-type="module" data-presets="react">
 import ReactDOM from "react-dom/client";
-import { useState, useMemo, useRef, useEffect, useId } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import {
   Sparkles,
   Star,
@@ -40,6 +41,7 @@ import {
   ArrowRight,
   X,
 } from "lucide-react";
+import * as THREE from "three";
 
 // ---------- Design tokens ----------
 const STAGE_BG = "#221830";
@@ -193,246 +195,902 @@ function scoreContestant(entity, theme) {
   return Math.min(100, 28 + matches * 22 + nearMiss * 10 + accessoryBonus + flair);
 }
 
-// ---------- Paper-doll SVG ----------
-function Hair({ style, color }) {
-  switch (style) {
-    case "pony":
-      return (
-        <g>
-          <circle cx="50" cy="52" r="21" fill={color} />
-          <path d="M69 48 Q86 55 78 82 Q72 80 70 68 Z" fill={color} />
-        </g>
-      );
-    case "curly":
-      return (
-        <g>
-          <circle cx="50" cy="50" r="23" fill={color} />
-          <circle cx="30" cy="58" r="9" fill={color} />
-          <circle cx="70" cy="58" r="9" fill={color} />
-          <circle cx="34" cy="72" r="7" fill={color} />
-          <circle cx="66" cy="72" r="7" fill={color} />
-        </g>
-      );
-    case "bun":
-      return (
-        <g>
-          <path d="M28 55 Q30 28 50 28 Q70 28 72 55 L70 60 Q50 48 30 60 Z" fill={color} />
-          <circle cx="50" cy="20" r="8" fill={color} />
-        </g>
-      );
-    case "wavy":
-      return (
-        <path
-          d="M27 50 Q24 25 50 24 Q76 25 73 50 L77 78 Q80 92 74 106 Q70 92 71 78 L69 60 Q50 50 31 60 L29 78 Q30 92 26 106 Q20 92 23 78 Z"
-          fill={color}
-        />
-      );
-    case "twintails":
-      return (
-        <g>
-          <circle cx="50" cy="50" r="21" fill={color} />
-          <path d="M30 46 Q14 52 18 82 Q22 96 30 100 Q22 88 24 74 Q25 58 34 50 Z" fill={color} />
-          <path d="M70 46 Q86 52 82 82 Q78 96 70 100 Q78 88 76 74 Q75 58 66 50 Z" fill={color} />
-        </g>
-      );
-    case "bob":
-    default:
-      return <path d="M27 52 Q25 26 50 25 Q75 26 73 52 L73 66 Q68 54 50 54 Q32 54 27 66 Z" fill={color} />;
-  }
+// ==================== 3D world ====================
+const WORLD_SIZE = 20;
+function toWorld(xPct, yPct) {
+  return { x: (xPct / 100 - 0.5) * WORLD_SIZE, z: (yPct / 100 - 0.5) * WORLD_SIZE };
+}
+function toPct(worldX, worldZ) {
+  return {
+    x: Math.max(0, Math.min(100, (worldX / WORLD_SIZE + 0.5) * 100)),
+    y: Math.max(0, Math.min(100, (worldZ / WORLD_SIZE + 0.5) * 100)),
+  };
 }
 
-function Accessory({ type, color }) {
-  if (type === "bow") {
-    return (
-      <g transform="translate(66,30) rotate(20)">
-        <path d="M0 0 L-8 -6 L-8 6 Z" fill={color} />
-        <path d="M0 0 L8 -6 L8 6 Z" fill={color} />
-        <circle cx="0" cy="0" r="2.5" fill={color} />
-      </g>
-    );
-  }
-  if (type === "glasses") {
-    return (
-      <g>
-        <circle cx="42" cy="53" r="7" fill="none" stroke={color} strokeWidth="3" />
-        <circle cx="58" cy="53" r="7" fill="none" stroke={color} strokeWidth="3" />
-        <line x1="49" y1="53" x2="51" y2="53" stroke={color} strokeWidth="3" />
-      </g>
-    );
-  }
-  if (type === "necklace") {
-    return <path d="M42 80 Q50 90 58 80" fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" />;
-  }
-  return null;
+function disposeObject3D(obj) {
+  if (!obj) return;
+  obj.traverse((child) => {
+    if (child.geometry) child.geometry.dispose();
+    if (child.material) {
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      mats.forEach((m) => {
+        if (m.map) m.map.dispose();
+        m.dispose();
+      });
+    }
+  });
 }
 
-function Shoe({ style, cx, color }) {
-  switch (style) {
-    case "heels":
-      return (
-        <g>
-          <ellipse cx={cx} cy="187" rx="6.5" ry="4" fill={color} />
-          <rect x={cx + 3} y="177" width="2.2" height="13" rx="1" fill={color} transform={`rotate(10 ${cx + 4} 184)`} />
-        </g>
-      );
-    case "boots":
-      return <rect x={cx - 7} y="167" width="14" height="27" rx="5" fill={color} />;
-    case "sneakers":
-      return (
-        <g>
-          <rect x={cx - 8} y="181" width="16" height="10" rx="5" fill={color} />
-          <rect x={cx - 8} y="188" width="16" height="3" rx="1.5" fill="#F5F5F5" />
-        </g>
-      );
-    case "flats":
-    default:
-      return <ellipse cx={cx} cy="188" rx="7" ry="5" fill={color} />;
-  }
+function makeRainbowTexture() {
+  const w = 256, h = 32;
+  const canvas = document.createElement("canvas");
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  const grad = ctx.createLinearGradient(0, 0, w, 0);
+  RAINBOW.forEach((c, i) => grad.addColorStop(i / (RAINBOW.length - 1), c.hex));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
-const TOP_PRINT_POINTS = [
-  { x: 41, y: 96 }, { x: 50, y: 104 }, { x: 59, y: 96 }, { x: 45, y: 114 }, { x: 55, y: 114 },
-];
-const DRESS_PRINT_POINTS = [
-  { x: 39, y: 98 }, { x: 50, y: 106 }, { x: 61, y: 98 },
-  { x: 34, y: 136 }, { x: 50, y: 146 }, { x: 66, y: 136 }, { x: 42, y: 156 }, { x: 58, y: 156 },
-];
-
-function GarmentPrint({ print, area }) {
-  if (!print || print === "none") return null;
-  const points = area === "dress" ? DRESS_PRINT_POINTS : TOP_PRINT_POINTS;
-
+function makePrintTexture(baseColorHex, print) {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = size; canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = baseColorHex;
+  ctx.fillRect(0, 0, size, size);
   if (print === "stripes") {
-    const box = area === "dress" ? { x: 24, y: 88, w: 52, h: 78 } : { x: 31, y: 88, w: 38, h: 38 };
-    const rows = area === "dress" ? 7 : 4;
-    return (
-      <g opacity="0.85">
-        {Array.from({ length: rows }).map((_, i) => (
-          <rect key={i} x={box.x} y={box.y + (i * box.h) / rows} width={box.w} height={box.h / rows / 2.4} fill="#FFFFFF" />
-        ))}
-      </g>
-    );
+    ctx.fillStyle = "#ffffff";
+    const rows = 6;
+    for (let i = 0; i < rows; i += 2) {
+      ctx.fillRect(0, (i / rows) * size, size, size / rows / 1.6);
+    }
+  } else {
+    const pts = [];
+    for (let y = 16; y < size; y += 32) {
+      for (let x = 16; x < size; x += 32) {
+        pts.push([x + ((y / 32) % 2 ? 16 : 0), y]);
+      }
+    }
+    pts.forEach(([x, y]) => {
+      if (print === "flowers") {
+        ctx.fillStyle = "#FFD9E8";
+        for (let a = 0; a < 5; a++) {
+          const ang = (a / 5) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.ellipse(x + Math.cos(ang) * 6, y + Math.sin(ang) * 6, 5, 7, ang, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = "#FFEB99";
+        ctx.beginPath();
+        ctx.arc(x, y, 3, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (print === "hearts") {
+        ctx.fillStyle = "#FFAFC4";
+        ctx.beginPath();
+        ctx.moveTo(x, y + 6);
+        ctx.bezierCurveTo(x - 10, y - 4, x - 3, y - 12, x, y - 5);
+        ctx.bezierCurveTo(x + 3, y - 12, x + 10, y - 4, x, y + 6);
+        ctx.fill();
+      } else if (print === "stars") {
+        ctx.fillStyle = "#FFF3B0";
+        ctx.beginPath();
+        for (let i = 0; i < 5; i++) {
+          const ang = (i / 5) * Math.PI * 2 - Math.PI / 2;
+          const ang2 = ang + Math.PI / 5;
+          ctx.lineTo(x + Math.cos(ang) * 7, y + Math.sin(ang) * 7);
+          ctx.lineTo(x + Math.cos(ang2) * 3, y + Math.sin(ang2) * 3);
+        }
+        ctx.closePath();
+        ctx.fill();
+      }
+    });
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function makeGarmentMaterial(colorHex, print) {
+  if (!print || print === "none") {
+    return new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.55 });
+  }
+  return new THREE.MeshStandardMaterial({ map: makePrintTexture(colorHex, print), roughness: 0.55 });
+}
+
+function buildShoe(style, mat) {
+  const g = new THREE.Group();
+  if (style === "heels") {
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.2), mat);
+    base.position.set(0, -0.03, 0.03);
+    g.add(base);
+    const heel = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.1, 6), mat);
+    heel.position.set(0, -0.1, -0.06);
+    g.add(heel);
+  } else if (style === "boots") {
+    const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 10), mat);
+    boot.position.y = -0.11;
+    g.add(boot);
+  } else if (style === "sneakers") {
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.09, 0.24), mat);
+    base.position.set(0, -0.045, 0.03);
+    g.add(base);
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.24), new THREE.MeshStandardMaterial({ color: "#F5F5F5" }));
+    sole.position.set(0, -0.1, 0.03);
+    g.add(sole);
+  } else {
+    const flat = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), mat);
+    flat.scale.set(1, 0.45, 1.3);
+    flat.position.y = -0.03;
+    g.add(flat);
+  }
+  return g;
+}
+
+function buildHair(style, mat) {
+  const g = new THREE.Group();
+  const dome = () => new THREE.Mesh(new THREE.SphereGeometry(0.285, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), mat);
+  switch (style) {
+    case "pony": {
+      g.add(dome());
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.42, 8), mat);
+      tail.position.set(0, -0.12, -0.24);
+      tail.rotation.x = Math.PI * 0.42;
+      g.add(tail);
+      break;
+    }
+    case "curly": {
+      g.add(dome());
+      [[-0.22, 0.02, 0.05], [0.22, 0.02, 0.05], [-0.16, -0.12, 0.18], [0.16, -0.12, 0.18], [0, -0.1, -0.24]].forEach(([x, y, z]) => {
+        const s = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), mat);
+        s.position.set(x, y, z);
+        g.add(s);
+      });
+      break;
+    }
+    case "bun": {
+      const domeSmall = new THREE.Mesh(new THREE.SphereGeometry(0.27, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), mat);
+      g.add(domeSmall);
+      const bun = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), mat);
+      bun.position.set(0, 0.22, -0.16);
+      g.add(bun);
+      break;
+    }
+    case "wavy": {
+      g.add(dome());
+      [-1, 1].forEach((side) => {
+        const strand = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.06, 0.55, 8), mat);
+        strand.position.set(side * 0.24, -0.18, -0.05);
+        strand.rotation.z = side * 0.18;
+        g.add(strand);
+      });
+      break;
+    }
+    case "twintails": {
+      g.add(dome());
+      [-1, 1].forEach((side) => {
+        const tail = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.5, 8), mat);
+        tail.position.set(side * 0.3, -0.05, -0.02);
+        tail.rotation.z = side * -0.9;
+        g.add(tail);
+      });
+      break;
+    }
+    case "bob":
+    default: {
+      const bob = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), mat);
+      g.add(bob);
+      [-1, 1].forEach((side) => {
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.2), mat);
+        wing.position.set(side * 0.25, -0.06, 0.02);
+        g.add(wing);
+      });
+    }
+  }
+  return g;
+}
+
+function buildAccessory(type, colorHex) {
+  const g = new THREE.Group();
+  if (type === "bow") {
+    const m = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.4 });
+    [-1, 1].forEach((side) => {
+      const wing = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.14, 4), m);
+      wing.rotation.z = side * Math.PI * 0.5;
+      wing.position.set(side * 0.06, 0.28, -0.05);
+      g.add(wing);
+    });
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), m);
+    knot.position.set(0, 0.28, -0.05);
+    g.add(knot);
+  } else if (type === "glasses") {
+    const ringMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3, metalness: 0.4 });
+    [-1, 1].forEach((side) => {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.012, 8, 16), ringMat);
+      ring.position.set(side * 0.09, 0.02, 0.24);
+      g.add(ring);
+    });
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.012), ringMat);
+    bridge.position.set(0, 0.02, 0.24);
+    g.add(bridge);
+  } else if (type === "necklace") {
+    const m = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.3 });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.012, 8, 16, Math.PI * 1.3), m);
+    ring.position.set(0, -0.28, 0.05);
+    ring.rotation.set(Math.PI * 0.5, 0, Math.PI * 0.85);
+    g.add(ring);
+  }
+  return g;
+}
+
+// low-poly "paper doll" built from primitives, parametrized just like the old SVG doll
+function buildDoll(props) {
+  const {
+    skin = "#F4C29B",
+    hairStyle = "bob",
+    hairColor = "#3B2A22",
+    outfitType = "separates",
+    top = "#FF4D5E",
+    bottom = "#4CD97B",
+    dress = "#3FC1D3",
+    shoes = "#FFFFFF",
+    shoeStyle = "flats",
+    lip = "#B97A6E",
+    blush = "",
+    accessory = "none",
+    accentColor = "#FFD23F",
+    print = "none",
+  } = props || {};
+
+  const group = new THREE.Group();
+  const skinMat = new THREE.MeshStandardMaterial({ color: skin, roughness: 0.65 });
+  const shoeMat = new THREE.MeshStandardMaterial({ color: shoes, roughness: 0.4, metalness: shoeStyle === "heels" ? 0.15 : 0 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.55 });
+  const parts = {};
+
+  // legs & feet (hip pivots so they can swing)
+  const legGeo = new THREE.CylinderGeometry(0.085, 0.095, 0.62, 10);
+  [-1, 1].forEach((side) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.13, 0.62, 0);
+    const legMesh = new THREE.Mesh(legGeo, skinMat);
+    legMesh.position.y = -0.31;
+    pivot.add(legMesh);
+    const shoeMesh = buildShoe(shoeStyle, shoeMat);
+    shoeMesh.position.y = -0.62;
+    pivot.add(shoeMesh);
+    group.add(pivot);
+    parts[side < 0 ? "leftLeg" : "rightLeg"] = pivot;
+  });
+
+  // hips / lower garment
+  const lowerMat = makeGarmentMaterial(outfitType === "dress" ? dress : bottom, print);
+  if (outfitType === "dress") {
+    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.46, 0.85, 12), lowerMat);
+    skirt.position.y = 0.98;
+    group.add(skirt);
+  } else {
+    const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.28, 10), lowerMat);
+    hips.position.y = 0.76;
+    group.add(hips);
+    [-1, 1].forEach((side) => {
+      const pantsLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.34, 10), lowerMat);
+      pantsLeg.position.set(side * 0.13, 0.53, 0);
+      group.add(pantsLeg);
+    });
   }
 
+  // torso / dress bodice
+  const upperMat = makeGarmentMaterial(outfitType === "dress" ? dress : top, print);
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.24, 0.5, 10), upperMat);
+  torso.position.y = 1.28;
+  group.add(torso);
+
+  // arms
+  const armGeo = new THREE.CylinderGeometry(0.06, 0.065, 0.5, 8);
+  const handGeo = new THREE.SphereGeometry(0.065, 8, 8);
+  [-1, 1].forEach((side) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.31, 1.46, 0);
+    const armMesh = new THREE.Mesh(armGeo, skinMat);
+    armMesh.position.y = -0.25;
+    pivot.add(armMesh);
+    const hand = new THREE.Mesh(handGeo, skinMat);
+    hand.position.y = -0.5;
+    pivot.add(hand);
+    group.add(pivot);
+    parts[side < 0 ? "leftArm" : "rightArm"] = pivot;
+  });
+
+  // neck + head
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.08, 0.08, 8), skinMat);
+  neck.position.y = 1.57;
+  group.add(neck);
+
+  const headGroup = new THREE.Group();
+  headGroup.position.y = 1.72;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 14), skinMat);
+  headGroup.add(head);
+
+  const eyeGeo = new THREE.SphereGeometry(0.024, 8, 8);
+  const eyeMat = new THREE.MeshStandardMaterial({ color: "#2B2233", roughness: 0.3 });
+  [-1, 1].forEach((side) => {
+    const eye = new THREE.Mesh(eyeGeo, eyeMat);
+    eye.position.set(side * 0.09, 0.02, 0.235);
+    headGroup.add(eye);
+  });
+  const mouth = new THREE.Mesh(
+    new THREE.TorusGeometry(0.045, 0.012, 6, 10, Math.PI),
+    new THREE.MeshStandardMaterial({ color: lip || "#B97A6E", roughness: 0.4 })
+  );
+  mouth.position.set(0, -0.09, 0.225);
+  mouth.rotation.set(Math.PI, 0, 0);
+  headGroup.add(mouth);
+  if (blush) {
+    const blushMat = new THREE.MeshStandardMaterial({ color: blush, roughness: 0.7, transparent: true, opacity: 0.65 });
+    [-1, 1].forEach((side) => {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), blushMat);
+      b.position.set(side * 0.17, -0.03, 0.19);
+      b.scale.set(1, 0.6, 0.4);
+      headGroup.add(b);
+    });
+  }
+
+  headGroup.add(buildHair(hairStyle, hairMat));
+  if (accessory !== "none") headGroup.add(buildAccessory(accessory, accentColor));
+  group.add(headGroup);
+
+  group.userData.parts = parts;
+  return group;
+}
+
+function animateDoll(group, pose, t) {
+  if (!group || !group.userData.parts) return;
+  const { leftLeg, rightLeg, leftArm, rightArm } = group.userData.parts;
+  if (pose === "walk") {
+    const a = Math.sin(t * 9) * 0.55;
+    leftLeg.rotation.x = a;
+    rightLeg.rotation.x = -a;
+    leftArm.rotation.x = -a * 0.9;
+    rightArm.rotation.x = a * 0.9;
+    group.position.y = Math.abs(Math.sin(t * 9)) * 0.03;
+  } else {
+    leftLeg.rotation.x = 0;
+    rightLeg.rotation.x = 0;
+    leftArm.rotation.x = Math.sin(t * 1.6) * 0.05;
+    rightArm.rotation.x = -Math.sin(t * 1.6) * 0.05;
+    group.position.y = Math.sin(t * 1.6) * 0.015;
+  }
+}
+
+// scenery builders
+function buildKiosk(color) {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.3, 1.4), new THREE.MeshStandardMaterial({ color: "#FFFFFF", roughness: 0.85 }));
+  base.position.y = 0.65;
+  g.add(base);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(1.25, 0.9, 4), new THREE.MeshStandardMaterial({ color, roughness: 0.5 }));
+  roof.rotation.y = Math.PI / 4;
+  roof.position.y = 1.75;
+  g.add(roof);
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.4, 0.06), new THREE.MeshStandardMaterial({ color, roughness: 0.4 }));
+  sign.position.set(0, 0.9, 0.74);
+  g.add(sign);
+  return g;
+}
+
+function buildFountain() {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, 0.4, 20), new THREE.MeshStandardMaterial({ color: "#E8E0F0", roughness: 0.6 }));
+  base.position.y = 0.2;
+  g.add(base);
+  const water = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.9, 0.9, 0.1, 20),
+    new THREE.MeshStandardMaterial({ color: "#3FC1D3", emissive: "#3FC1D3", emissiveIntensity: 0.4, roughness: 0.2, transparent: true, opacity: 0.9 })
+  );
+  water.position.y = 0.42;
+  g.add(water);
+  const spout = new THREE.Mesh(
+    new THREE.ConeGeometry(0.15, 0.5, 10),
+    new THREE.MeshStandardMaterial({ color: "#6FD8E8", emissive: "#6FD8E8", emissiveIntensity: 0.5, transparent: true, opacity: 0.7 })
+  );
+  spout.position.y = 0.75;
+  g.add(spout);
+  g.userData.water = water;
+  return g;
+}
+
+function buildLamp() {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.6, 8), new THREE.MeshStandardMaterial({ color: "#7A6F86" }));
+  pole.position.y = 0.8;
+  g.add(pole);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), new THREE.MeshStandardMaterial({ color: "#FFD23F", emissive: "#FFD23F", emissiveIntensity: 0.8 }));
+  bulb.position.y = 1.65;
+  g.add(bulb);
+  return g;
+}
+
+function buildPlant() {
+  const g = new THREE.Group();
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.22, 10), new THREE.MeshStandardMaterial({ color: "#8a5a3a" }));
+  pot.position.y = 0.11;
+  g.add(pot);
+  const bush = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshStandardMaterial({ color: "#3FA85C" }));
+  bush.position.y = 0.36;
+  g.add(bush);
+  return g;
+}
+
+function buildBench() {
+  const m = new THREE.MeshStandardMaterial({ color: "#a9784f", roughness: 0.8 });
+  const g = new THREE.Group();
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.1, 0.35), m);
+  seat.position.y = 0.4;
+  g.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.4, 0.08), m);
+  back.position.set(0, 0.6, -0.16);
+  g.add(back);
+  [-0.4, 0.4].forEach((x) => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.4, 0.3), m);
+    leg.position.set(x, 0.2, 0);
+    g.add(leg);
+  });
+  return g;
+}
+
+function buildGate() {
+  const g = new THREE.Group();
+  const postMat = new THREE.MeshStandardMaterial({ color: "#EADFF5", roughness: 0.6 });
+  [-1.3, 1.3].forEach((x) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.9, 10), postMat);
+    post.position.set(x, 0.95, 0);
+    g.add(post);
+  });
+  const lintel = new THREE.Mesh(
+    new THREE.BoxGeometry(2.85, 0.4, 0.22),
+    new THREE.MeshStandardMaterial({ map: makeRainbowTexture(), roughness: 0.4 })
+  );
+  lintel.position.set(0, 1.95, 0);
+  g.add(lintel);
+  return g;
+}
+
+// ---------- generic three.js lifecycle hook ----------
+function useThreeScene(mountFn) {
+  const canvasRef = useRef(null);
+  const mountFnRef = useRef(mountFn);
+  mountFnRef.current = mountFn;
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    const built = mountFnRef.current(canvas, renderer);
+    let raf = 0;
+    let running = true;
+    function resize() {
+      const w = Math.max(1, canvas.clientWidth);
+      const h = Math.max(1, canvas.clientHeight);
+      renderer.setSize(w, h, false);
+      if (built.camera.isPerspectiveCamera) {
+        built.camera.aspect = w / h;
+        built.camera.updateProjectionMatrix();
+      }
+    }
+    const ro = new ResizeObserver(resize);
+    ro.observe(canvas);
+    resize();
+    function loop(now) {
+      if (!running) return;
+      built.onFrame && built.onFrame(now / 1000);
+      renderer.render(built.scene, built.camera);
+      raf = requestAnimationFrame(loop);
+    }
+    raf = requestAnimationFrame(loop);
+    return () => {
+      running = false;
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      built.dispose && built.dispose();
+      renderer.dispose();
+    };
+  }, []);
+  return { canvasRef };
+}
+
+// ---------- small preview turntable, used anywhere a single doll needs to show up ----------
+function Doll3DPreview({ spin = true, pose = "still", ...doll }) {
+  const inputRef = useRef({ doll, pose, spin });
+  inputRef.current.doll = doll;
+  inputRef.current.pose = pose;
+  inputRef.current.spin = spin;
+  const sigRef = useRef("");
+
+  const { canvasRef } = useThreeScene(() => {
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 20);
+    camera.position.set(0, 1.25, 3.6);
+    camera.lookAt(0, 1.0, 0);
+    scene.add(new THREE.HemisphereLight("#fff3d6", "#241a33", 1.15));
+    const key = new THREE.DirectionalLight("#ffffff", 1.15);
+    key.position.set(2.5, 4, 2.5);
+    scene.add(key);
+
+    let group = buildDoll(inputRef.current.doll);
+    sigRef.current = JSON.stringify(inputRef.current.doll);
+    scene.add(group);
+
+    return {
+      scene,
+      camera,
+      onFrame(t) {
+        const sig = JSON.stringify(inputRef.current.doll);
+        if (sig !== sigRef.current) {
+          scene.remove(group);
+          disposeObject3D(group);
+          group = buildDoll(inputRef.current.doll);
+          scene.add(group);
+          sigRef.current = sig;
+        }
+        animateDoll(group, inputRef.current.pose, t);
+        if (inputRef.current.spin) group.rotation.y = t * 0.55;
+      },
+      dispose() {
+        disposeObject3D(group);
+      },
+    };
+  });
+
+  return <canvas ref={canvasRef} className="w-full h-full block" />;
+}
+
+// ---------- the shopping town, rendered as a real 3D scene ----------
+function TownScene3D({ playerPos, isMoving, dollProps, rivals, rivalsMoving, onMove, onRivalClick, nearRunway }) {
+  const inputRef = useRef({});
+  inputRef.current.playerPos = playerPos;
+  inputRef.current.isMoving = isMoving;
+  inputRef.current.dollProps = dollProps;
+  inputRef.current.rivals = rivals;
+  inputRef.current.rivalsMoving = rivalsMoving;
+  inputRef.current.onMove = onMove;
+
+  const storeElRefs = useRef({});
+  const rivalElRefs = useRef({});
+  const gateElRef = useRef(null);
+
+  const { canvasRef } = useThreeScene((canvas) => {
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#BFE4F5");
+    scene.fog = new THREE.Fog("#BFE4F5", 20, 42);
+
+    const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 60);
+    camera.position.set(0, 17, 15);
+    camera.lookAt(0, 0, -1);
+
+    scene.add(new THREE.HemisphereLight("#eaf6ff", "#6bad5c", 1.0));
+    const sun = new THREE.DirectionalLight("#fff6da", 1.05);
+    sun.position.set(10, 20, 10);
+    scene.add(sun);
+
+    const grass = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_SIZE * 1.6, WORLD_SIZE * 1.6), new THREE.MeshStandardMaterial({ color: "#7FBF6E", roughness: 1 }));
+    grass.rotation.x = -Math.PI / 2;
+    scene.add(grass);
+    const plaza = new THREE.Mesh(new THREE.CircleGeometry(9.2, 28), new THREE.MeshStandardMaterial({ color: "#D8BE8A", roughness: 0.95 }));
+    plaza.rotation.x = -Math.PI / 2;
+    plaza.position.y = 0.01;
+    scene.add(plaza);
+
+    const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(0.7, 14, 14), new THREE.MeshStandardMaterial({ color: "#FFE9A8", emissive: "#FFE9A8", emissiveIntensity: 0.9 }));
+    sunMesh.position.set(11, 10, -16);
+    scene.add(sunMesh);
+    const hillMat = new THREE.MeshStandardMaterial({ color: "#8FBF8A", roughness: 1 });
+    [[-9, -15, 4], [0, -16, 5.5], [9, -14.5, 4.5], [-13, -6, 3], [13, -6, 3]].forEach(([x, z, r]) => {
+      const hill = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), hillMat);
+      hill.position.set(x, -0.3, z);
+      scene.add(hill);
+    });
+
+    STORE_LOCATIONS.forEach((s) => {
+      const p = toWorld(s.x, s.y);
+      const kiosk = buildKiosk(s.color);
+      kiosk.position.set(p.x, 0, p.z);
+      scene.add(kiosk);
+    });
+
+    const fountainGroup = buildFountain();
+    const fp = toWorld(50, 68);
+    fountainGroup.position.set(fp.x, 0, fp.z);
+    scene.add(fountainGroup);
+
+    [[12, 38], [88, 38]].forEach(([x, y]) => {
+      const p = toWorld(x, y);
+      const lamp = buildLamp();
+      lamp.position.set(p.x, 0, p.z);
+      scene.add(lamp);
+    });
+
+    [[30, 30], [70, 30], [30, 72], [70, 72]].forEach(([x, y]) => {
+      const p = toWorld(x, y);
+      const plant = buildPlant();
+      plant.position.set(p.x, 0, p.z);
+      scene.add(plant);
+    });
+
+    [[20, 82], [80, 82]].forEach(([x, y]) => {
+      const p = toWorld(x, y);
+      const bench = buildBench();
+      bench.position.set(p.x, 0, p.z);
+      bench.rotation.y = x < 50 ? 0.3 : -0.3;
+      scene.add(bench);
+    });
+
+    const gate = buildGate();
+    const gp = toWorld(RUNWAY_SPOT.x, RUNWAY_SPOT.y);
+    gate.position.set(gp.x, 0, gp.z);
+    scene.add(gate);
+
+    // player
+    let playerGroup = buildDoll(inputRef.current.dollProps);
+    scene.add(playerGroup);
+    const startP = toWorld(inputRef.current.playerPos.x, inputRef.current.playerPos.y);
+    const playerState = { pos: { x: startP.x, z: startP.z }, sig: JSON.stringify(inputRef.current.dollProps) };
+    playerGroup.position.set(playerState.pos.x, 0, playerState.pos.z);
+
+    // rivals
+    const rivalStates = {};
+    function ensureRival(r) {
+      const sig = JSON.stringify(r);
+      let rs = rivalStates[r.name];
+      if (!rs) {
+        const rg = buildDoll(r);
+        const p = toWorld(r.x, r.y);
+        rg.position.set(p.x, 0, p.z);
+        scene.add(rg);
+        rs = rivalStates[r.name] = { group: rg, pos: { x: p.x, z: p.z }, sig };
+      } else if (rs.sig !== sig) {
+        scene.remove(rs.group);
+        disposeObject3D(rs.group);
+        rs.group = buildDoll(r);
+        rs.group.position.set(rs.pos.x, 0, rs.pos.z);
+        scene.add(rs.group);
+        rs.sig = sig;
+      }
+      return rs;
+    }
+    function cleanupRivals(currentNames) {
+      Object.keys(rivalStates).forEach((name) => {
+        if (!currentNames.has(name)) {
+          scene.remove(rivalStates[name].group);
+          disposeObject3D(rivalStates[name].group);
+          delete rivalStates[name];
+        }
+      });
+    }
+
+    // click / tap to move
+    const raycaster = new THREE.Raycaster();
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    function handlePointerDown(e) {
+      const rect = canvas.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -(((e.clientY - rect.top) / rect.height) * 2 - 1)
+      );
+      raycaster.setFromCamera(ndc, camera);
+      const hit = new THREE.Vector3();
+      if (raycaster.ray.intersectPlane(groundPlane, hit)) {
+        const pct = toPct(hit.x, hit.z);
+        inputRef.current.onMove && inputRef.current.onMove(pct.x, pct.y);
+      }
+    }
+    canvas.addEventListener("pointerdown", handlePointerDown);
+
+    function projectToScreen(worldX, y, worldZ) {
+      const v = new THREE.Vector3(worldX, y, worldZ).project(camera);
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      return { left: (v.x * 0.5 + 0.5) * w, top: (1 - (v.y * 0.5 + 0.5)) * h, visible: v.z < 1 };
+    }
+
+    function onFrame(t) {
+      // player movement + appearance
+      const targetP = toWorld(inputRef.current.playerPos.x, inputRef.current.playerPos.y);
+      const dx = targetP.x - playerState.pos.x;
+      const dz = targetP.z - playerState.pos.z;
+      playerState.pos.x += dx * 0.14;
+      playerState.pos.z += dz * 0.14;
+      if (Math.hypot(dx, dz) > 0.02) playerGroup.rotation.y = Math.atan2(dx, dz);
+      playerGroup.position.set(playerState.pos.x, 0, playerState.pos.z);
+      const sig = JSON.stringify(inputRef.current.dollProps);
+      if (sig !== playerState.sig) {
+        scene.remove(playerGroup);
+        disposeObject3D(playerGroup);
+        playerGroup = buildDoll(inputRef.current.dollProps);
+        playerGroup.position.set(playerState.pos.x, 0, playerState.pos.z);
+        scene.add(playerGroup);
+        playerState.sig = sig;
+      }
+      animateDoll(playerGroup, inputRef.current.isMoving ? "walk" : "still", t);
+
+      // rivals movement + appearance
+      const names = new Set(inputRef.current.rivals.map((r) => r.name));
+      cleanupRivals(names);
+      inputRef.current.rivals.forEach((r) => {
+        const rs = ensureRival(r);
+        const targetR = toWorld(r.x, r.y);
+        const rdx = targetR.x - rs.pos.x;
+        const rdz = targetR.z - rs.pos.z;
+        rs.pos.x += rdx * 0.12;
+        rs.pos.z += rdz * 0.12;
+        if (Math.hypot(rdx, rdz) > 0.02) rs.group.rotation.y = Math.atan2(rdx, rdz);
+        rs.group.position.set(rs.pos.x, 0, rs.pos.z);
+        animateDoll(rs.group, inputRef.current.rivalsMoving ? "walk" : "still", t);
+      });
+
+      fountainGroup.userData.water.material.emissiveIntensity = 0.3 + Math.sin(t * 3) * 0.15;
+
+      // overlay label projection
+      STORE_LOCATIONS.forEach((s) => {
+        const el = storeElRefs.current[s.id];
+        if (!el) return;
+        const wp = toWorld(s.x, s.y);
+        const sp = projectToScreen(wp.x, 1.85, wp.z);
+        el.style.left = sp.left + "px";
+        el.style.top = sp.top + "px";
+        el.style.opacity = sp.visible ? "1" : "0";
+      });
+      inputRef.current.rivals.forEach((r) => {
+        const el = rivalElRefs.current[r.name];
+        const rs = rivalStates[r.name];
+        if (!el || !rs) return;
+        const sp = projectToScreen(rs.pos.x, 2.05, rs.pos.z);
+        el.style.left = sp.left + "px";
+        el.style.top = sp.top + "px";
+        el.style.opacity = sp.visible ? "1" : "0";
+      });
+      if (gateElRef.current) {
+        const wp = toWorld(RUNWAY_SPOT.x, RUNWAY_SPOT.y);
+        const sp = projectToScreen(wp.x, 2.3, wp.z);
+        gateElRef.current.style.left = sp.left + "px";
+        gateElRef.current.style.top = sp.top + "px";
+      }
+    }
+
+    return {
+      scene,
+      camera,
+      onFrame,
+      dispose() {
+        canvas.removeEventListener("pointerdown", handlePointerDown);
+        disposeObject3D(playerGroup);
+        Object.values(rivalStates).forEach((rs) => disposeObject3D(rs.group));
+      },
+    };
+  });
+
   return (
-    <>
-      {points.map((p, i) => {
-        if (print === "flowers") {
-          return (
-            <g key={i} transform={`translate(${p.x} ${p.y})`}>
-              {[0, 72, 144, 216, 288].map((deg) => (
-                <ellipse key={deg} cx="0" cy="-1.6" rx="1.1" ry="1.6" fill="#FFD9E8" opacity="0.95" transform={`rotate(${deg})`} />
-              ))}
-              <circle r="1" fill="#FFEB99" />
-            </g>
-          );
-        }
-        if (print === "hearts") {
-          return (
-            <path
-              key={i}
-              d={`M${p.x} ${p.y + 2.4} C${p.x - 3.4} ${p.y - 1.6} ${p.x - 1} ${p.y - 4.2} ${p.x} ${p.y - 1.6} C${p.x + 1} ${p.y - 4.2} ${p.x + 3.4} ${p.y - 1.6} ${p.x} ${p.y + 2.4} Z`}
-              fill="#FFAFC4"
-              opacity="0.95"
-            />
-          );
-        }
-        if (print === "stars") {
-          return (
-            <path
-              key={i}
-              transform={`translate(${p.x} ${p.y})`}
-              d="M0,-2 L0.6,-0.6 L2,-0.6 L0.9,0.4 L1.3,1.8 L0,1 L-1.3,1.8 L-0.9,0.4 L-2,-0.6 L-0.6,-0.6 Z"
-              fill="#FFF3B0"
-              opacity="0.95"
-            />
-          );
-        }
-        return null;
-      })}
-    </>
+    <div className="relative w-full h-full">
+      <canvas ref={canvasRef} className="w-full h-full block" style={{ touchAction: "none", cursor: "pointer" }} />
+      {STORE_LOCATIONS.map((s) => (
+        <button
+          key={s.id}
+          ref={(el) => { storeElRefs.current[s.id] = el; }}
+          onClick={() => onMove(s.x, s.y)}
+          className="absolute flex flex-col items-center gap-1 -translate-x-1/2 -translate-y-full"
+          style={{ left: 0, top: 0 }}
+        >
+          <div
+            className="w-11 h-11 rounded-2xl flex items-center justify-center text-lg font-extrabold"
+            style={{ background: s.color, color: STAGE_BG_2, boxShadow: `0 4px 14px ${s.color}55` }}
+          >
+            {s.label[0]}
+          </div>
+          <span className="text-[9px] font-bold text-white/70 bg-black/30 px-1.5 py-0.5 rounded-full whitespace-nowrap">{s.label}</span>
+        </button>
+      ))}
+      {rivals.map((r) => (
+        <button
+          key={r.name}
+          ref={(el) => { rivalElRefs.current[r.name] = el; }}
+          onClick={() => onRivalClick(r)}
+          className="absolute flex flex-col items-center -translate-x-1/2 -translate-y-full"
+          style={{ left: 0, top: 0 }}
+        >
+          <span className="text-[8px] font-bold text-white/70 bg-black/40 px-1 rounded-full whitespace-nowrap">{r.name}</span>
+        </button>
+      ))}
+      <div ref={gateElRef} className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none" style={{ left: 0, top: 0 }}>
+        <div
+          className="display-font text-[10px] font-extrabold px-2 py-1 rounded-full"
+          style={{
+            background: "rgba(23,16,34,0.55)",
+            color: nearRunway ? GOLD : "white",
+            animation: nearRunway ? "pulseRing 1.1s infinite" : "none",
+          }}
+        >
+          RUNWAY
+        </div>
+      </div>
+    </div>
   );
 }
 
-function PaperDoll({
-  skin,
-  hairStyle,
-  hairColor,
-  outfitType = "separates",
-  top,
-  bottom,
-  dress,
-  shoes,
-  shoeStyle = "flats",
-  lip,
-  blush,
-  accessory,
-  accentColor,
-  pose = "still",
-  print = "none",
-}) {
-  const walking = pose === "walk";
-  const uid = useId();
-  const topClipId = `top-clip-${uid}`;
-  const dressClipId = `dress-clip-${uid}`;
-  return (
-    <svg viewBox="0 0 100 220" className="w-full h-full">
-      <defs>
-        <clipPath id={topClipId}>
-          <path d="M34 86 Q50 80 66 86 L69 100 L60 96 L60 126 L40 126 L40 96 L31 100 Z" />
-        </clipPath>
-        <clipPath id={dressClipId}>
-          <path d="M36 120 L64 120 L76 164 L24 164 Z" />
-        </clipPath>
-      </defs>
-      <ellipse cx="50" cy="192" rx="20" ry="5" fill="#000" opacity="0.25" />
-      <g style={walking ? { transformOrigin: "44px 138px", animation: "legSwingL 0.5s ease-in-out infinite" } : undefined}>
-        <rect x="40" y="140" width="8" height="46" rx="4" fill={skin} />
-      </g>
-      <g style={walking ? { transformOrigin: "56px 138px", animation: "legSwingR 0.5s ease-in-out infinite" } : undefined}>
-        <rect x="52" y="140" width="8" height="46" rx="4" fill={skin} />
-      </g>
-      <g style={walking ? { transformOrigin: "31px 96px", animation: "armSwingL 0.5s ease-in-out infinite" } : undefined}>
-        <rect x="27" y="94" width="8" height="42" rx="4" fill={skin} />
-      </g>
-      <g style={walking ? { transformOrigin: "69px 96px", animation: "armSwingR 0.5s ease-in-out infinite" } : undefined}>
-        <rect x="65" y="94" width="8" height="42" rx="4" fill={skin} />
-      </g>
-      <rect x="37" y="88" width="26" height="40" rx="8" fill={skin} />
-      <rect x="44" y="70" width="12" height="12" fill={skin} />
-      <Hair style={hairStyle} color={hairColor} />
-      <circle cx="50" cy="53" r="21" fill={skin} />
-      <circle cx="43" cy="46" r="6" fill="#fff" opacity="0.14" />
-      <Shoe style={shoeStyle} cx={44} color={shoes} />
-      <Shoe style={shoeStyle} cx={56} color={shoes} />
-      {outfitType === "dress" ? (
-        <>
-          <path d="M36 120 L64 120 L76 164 L24 164 Z" fill={dress} />
-          <g clipPath={`url(#${dressClipId})`}>
-            <GarmentPrint print={print} area="dress" />
-          </g>
-        </>
-      ) : (
-        <>
-          <path d="M35 118 L65 118 L73 160 L27 160 Z" fill={bottom} />
-          <path d="M34 86 Q50 80 66 86 L69 100 L60 96 L60 126 L40 126 L40 96 L31 100 Z" fill={top} />
-          <g clipPath={`url(#${topClipId})`}>
-            <GarmentPrint print={print} area="top" />
-          </g>
-        </>
-      )}
-      {blush && (
-        <>
-          <ellipse cx="38" cy="58" rx="4" ry="2.5" fill={blush} opacity="0.55" />
-          <ellipse cx="62" cy="58" rx="4" ry="2.5" fill={blush} opacity="0.55" />
-        </>
-      )}
-      <circle cx="43" cy="52" r="2" fill="#2B2233" />
-      <circle cx="57" cy="52" r="2" fill="#2B2233" />
-      <path d="M44 61 Q50 65 56 61" stroke={lip || "#B97A6E"} strokeWidth="2.2" fill="none" strokeLinecap="round" />
-      <Accessory type={accessory} color={accentColor} />
-    </svg>
-  );
+// ---------- the runway catwalk, rendered as a real 3D scene ----------
+function RunwayScene3D({ doll, arrived }) {
+  const inputRef = useRef({ doll, arrived });
+  inputRef.current.doll = doll;
+  inputRef.current.arrived = arrived;
+  const sigRef = useRef("");
+
+  const { canvasRef } = useThreeScene(() => {
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#171022");
+    scene.fog = new THREE.Fog("#171022", 6, 15);
+
+    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 40);
+    camera.position.set(0, 1.5, 4.2);
+    camera.lookAt(0, 1.1, -2);
+
+    scene.add(new THREE.HemisphereLight("#7a5cd9", "#171022", 0.9));
+    const spot1 = new THREE.SpotLight("#FFD23F", 6, 14, Math.PI / 6, 0.5);
+    spot1.position.set(-2, 5, 0);
+    spot1.target.position.set(0, 0, -3);
+    scene.add(spot1, spot1.target);
+    const spot2 = new THREE.SpotLight("#9B5DE5", 6, 14, Math.PI / 6, 0.5);
+    spot2.position.set(2, 5, 0);
+    spot2.target.position.set(0, 0, -3);
+    scene.add(spot2, spot2.target);
+
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 14), new THREE.MeshStandardMaterial({ color: "#2A1F3D", roughness: 0.4, metalness: 0.2 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(0, 0, -4);
+    scene.add(floor);
+
+    const stripTex = makeRainbowTexture();
+    [-1.65, 1.65].forEach((x) => {
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.04, 13),
+        new THREE.MeshStandardMaterial({ map: stripTex, emissive: "#ffffff", emissiveIntensity: 0.15 })
+      );
+      strip.position.set(x, 0.02, -4);
+      scene.add(strip);
+    });
+
+    const FAR_Z = -9, NEAR_Z = -1.2;
+    let z = FAR_Z;
+    let group = buildDoll(inputRef.current.doll);
+    group.position.z = z;
+    scene.add(group);
+    sigRef.current = JSON.stringify(inputRef.current.doll);
+
+    function onFrame(t) {
+      const sig = JSON.stringify(inputRef.current.doll);
+      if (sig !== sigRef.current) {
+        scene.remove(group);
+        disposeObject3D(group);
+        group = buildDoll(inputRef.current.doll);
+        z = FAR_Z;
+        group.position.z = z;
+        scene.add(group);
+        sigRef.current = sig;
+      }
+      const targetZ = inputRef.current.arrived ? NEAR_Z : FAR_Z;
+      z += (targetZ - z) * 0.05;
+      group.position.z = z;
+      const moving = Math.abs(targetZ - z) > 0.05;
+      animateDoll(group, moving ? "walk" : "still", t);
+      group.rotation.y = !moving && inputRef.current.arrived ? Math.sin(t * 0.6) * 0.15 : 0;
+    }
+
+    return { scene, camera, onFrame, dispose() { disposeObject3D(group); } };
+  });
+
+  return <canvas ref={canvasRef} className="w-full h-full block" />;
 }
 
 // ---------- small UI helpers ----------
@@ -805,10 +1463,6 @@ function RainbowRunway() {
 
   const accentColor = useMemo(() => (outfit.hairColor === "#3B2A22" ? GOLD : outfit.hairColor), [outfit.hairColor]);
   const nearRunway = dist(playerPos.x, playerPos.y, RUNWAY_SPOT.x, RUNWAY_SPOT.y) < ARRIVAL_RADIUS;
-  const depthStyle = (y) => {
-    const t = Math.max(0, Math.min(1, y / 100));
-    return { transform: `scale(${(0.82 + t * 0.28).toFixed(2)})`, opacity: 1 };
-  };
 
   const dollProps = character && {
     skin: outfit.skin || character.skin,
@@ -848,13 +1502,6 @@ function RainbowRunway() {
 
     const arrivedStore = STORE_LOCATIONS.find((s) => dist(x, y, s.x, s.y) < ARRIVAL_RADIUS);
     setActiveStore(arrivedStore ? arrivedStore.id : null);
-  }
-
-  function handleMapClick(e) {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * 100;
-    const y = ((e.clientY - rect.top) / rect.height) * 100;
-    movePlayerTo(x, y);
   }
 
   function nudge(dx, dy) {
@@ -963,11 +1610,6 @@ function RainbowRunway() {
     >
       <style>{`
         .display-font { font-family: 'Baloo 2', system-ui, sans-serif; }
-        @keyframes shimmer { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
-        @keyframes legSwingL { 0%,100% { transform: rotate(-16deg);} 50% { transform: rotate(16deg);} }
-        @keyframes legSwingR { 0%,100% { transform: rotate(16deg);} 50% { transform: rotate(-16deg);} }
-        @keyframes armSwingL { 0%,100% { transform: rotate(14deg);} 50% { transform: rotate(-14deg);} }
-        @keyframes armSwingR { 0%,100% { transform: rotate(-14deg);} 50% { transform: rotate(14deg);} }
         @keyframes pulseRing { 0% { box-shadow: 0 0 0 0 rgba(255,210,63,0.5);} 100% { box-shadow: 0 0 0 14px rgba(255,210,63,0);} }
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -1003,17 +1645,20 @@ function RainbowRunway() {
                   style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.08)" }}
                 >
                   <div className="w-20 h-32">
-                    <PaperDoll
+                    <Doll3DPreview
                       skin={c.skin}
                       hairStyle={c.hairStyle}
                       hairColor={c.hairColor || "#3B2A22"}
+                      outfitType="separates"
                       top={NEUTRALS[1]}
                       bottom={NEUTRALS[3]}
                       shoes={NEUTRALS[0]}
                       shoeStyle="flats"
                       lip={LIP_COLORS[0]}
+                      blush=""
                       accessory="none"
                       accentColor={GOLD}
+                      print="none"
                     />
                   </div>
                   <span className="display-font text-white font-bold text-sm">{c.name}</span>
@@ -1046,148 +1691,17 @@ function RainbowRunway() {
               </div>
             </div>
 
-            <div
-              className="relative w-full rounded-2xl overflow-hidden select-none"
-              style={{ height: "30rem", background: "linear-gradient(180deg, #7FC7EC 0%, #BFE4F5 30%, #BFE4F5 32%, transparent 32%)", touchAction: "none" }}
-              onClick={handleMapClick}
-            >
-              {/* sky */}
-              <div className="absolute inset-x-0 top-0" style={{ height: "32%", background: "linear-gradient(180deg, #6EC0EA 0%, #BFE4F5 100%)" }}>
-                <div className="absolute w-10 h-10 rounded-full" style={{ left: "78%", top: "14%", background: "#FFE9A8", boxShadow: "0 0 24px #FFE9A8" }} />
-                {/* distant hills */}
-                <div className="absolute inset-x-0 bottom-0 h-8" style={{ background: "#8FBF8A", clipPath: "polygon(0% 100%, 0% 40%, 15% 60%, 30% 20%, 48% 55%, 65% 15%, 82% 50%, 100% 30%, 100% 100%)" }} />
-              </div>
-
-              {/* ground / grass base */}
-              <div className="absolute inset-x-0 bottom-0" style={{ top: "32%", background: "linear-gradient(180deg, #A9D98C 0%, #7FBF6E 40%, #6BAD5C 100%)" }} />
-
-              {/* perspective walking path — narrower near the horizon, wide up close, so it visibly recedes */}
-              <div
-                className="absolute inset-x-0 bottom-0"
-                style={{
-                  top: "32%",
-                  clipPath: "polygon(42% 0%, 58% 0%, 88% 100%, 12% 100%)",
-                  background: "linear-gradient(180deg, #E8D4A8 0%, #D8BE8A 50%, #C7A96F 100%)",
-                }}
-              >
-                {/* cross-lines that converge toward the horizon, faking perspective depth */}
-                {Array.from({ length: 9 }).map((_, i) => (
-                  <div
-                    key={`grid-${i}`}
-                    className="absolute left-0 right-0"
-                    style={{ top: `${(i / 9) * 100}%`, height: "1px", background: "rgba(255,255,255,0.35)" }}
-                  />
-                ))}
-              </div>
-
-              {/* scenery: lamp posts */}
-              {[12, 88].map((lx) => (
-                <div key={`lamp-${lx}`} className="absolute -translate-x-1/2" style={{ left: `${lx}%`, top: "38%" }}>
-                  <div style={depthStyle(38)}>
-                    <div className="w-1 h-10 mx-auto" style={{ background: "rgba(255,255,255,0.5)" }} />
-                    <div className="w-3 h-3 rounded-full -mt-1 mx-auto" style={{ background: GOLD, boxShadow: `0 0 10px ${GOLD}` }} />
-                  </div>
-                </div>
-              ))}
-
-              {/* scenery: potted plants */}
-              {[
-                { x: 30, y: 30 }, { x: 70, y: 30 },
-                { x: 30, y: 72 }, { x: 70, y: 72 },
-              ].map((p, i) => (
-                <div key={`plant-${i}`} className="absolute -translate-x-1/2" style={{ left: `${p.x}%`, top: `${p.y}%` }}>
-                  <div style={depthStyle(p.y)}>
-                    <div className="w-4 h-4 rounded-full mx-auto" style={{ background: "#3FA85C", opacity: 0.9 }} />
-                    <div className="w-3 h-2 rounded-b-sm mx-auto" style={{ background: "#8a5a3a" }} />
-                  </div>
-                </div>
-              ))}
-
-              {/* scenery: fountain in the town center */}
-              <div className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center" style={{ left: "50%", top: "68%" }}>
-                <div
-                  className="w-10 h-10 rounded-full flex items-center justify-center"
-                  style={{ background: "radial-gradient(circle, #6FD8E8 0%, #3FC1D3 70%)", border: "2px solid rgba(255,255,255,0.5)", animation: "shimmer 2.2s ease-in-out infinite" }}
-                >
-                  <div className="w-3 h-3 rounded-full" style={{ background: "white", opacity: 0.7 }} />
-                </div>
-              </div>
-
-              {/* scenery: benches */}
-              {[
-                { x: 20, y: 82 }, { x: 80, y: 82 },
-              ].map((b, i) => (
-                <div key={`bench-${i}`} className="absolute -translate-x-1/2" style={{ left: `${b.x}%`, top: `${b.y}%` }}>
-                  <div className="w-8 h-2 rounded-sm" style={{ ...depthStyle(b.y), background: "#a9784f" }} />
-                </div>
-              ))}
-
-              {/* stores */}
-              {STORE_LOCATIONS.map((s) => (
-                <button
-                  key={s.id}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    movePlayerTo(s.x, s.y);
-                  }}
-                  className="absolute flex flex-col items-center gap-1 -translate-x-1/2 -translate-y-1/2"
-                  style={{ left: `${s.x}%`, top: `${s.y}%` }}
-                >
-                  <div className="flex flex-col items-center gap-1" style={depthStyle(s.y)}>
-                    <div
-                      className="w-11 h-11 rounded-2xl flex items-center justify-center text-lg font-extrabold"
-                      style={{ background: s.color, color: STAGE_BG_2, boxShadow: `0 4px 14px ${s.color}55` }}
-                    >
-                      {s.label[0]}
-                    </div>
-                    <span className="text-[9px] font-bold text-white/70 bg-black/30 px-1.5 py-0.5 rounded-full whitespace-nowrap">{s.label}</span>
-                  </div>
-                </button>
-              ))}
-
-              {/* rivals shopping and wandering the map too — tap to see their outfit */}
-              {rivals.map((r) => (
-                <button
-                  key={r.name}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setPeekRival(r);
-                  }}
-                  className="absolute w-9 h-16 -translate-x-1/2 -translate-y-full opacity-90 flex flex-col items-center"
-                  style={{ left: `${r.x}%`, top: `${r.y}%`, transition: "left 1.3s ease, top 1.3s ease" }}
-                >
-                  <span className="text-[8px] font-bold text-white/70 bg-black/40 px-1 rounded-full mb-0.5 whitespace-nowrap">{r.name}</span>
-                  <div className="w-full h-full" style={depthStyle(r.y)}>
-                    <PaperDoll {...r} accentColor={r.hairColor} pose={rivalsMoving ? "walk" : "still"} />
-                  </div>
-                </button>
-              ))}
-
-              {/* runway gate */}
-              <div
-                className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1"
-                style={{ left: `${RUNWAY_SPOT.x}%`, top: `${RUNWAY_SPOT.y}%` }}
-              >
-                <div
-                  className="w-14 h-8 rounded-xl flex items-center justify-center"
-                  style={{
-                    background: `linear-gradient(90deg, ${RAINBOW.map((r) => r.hex).join(",")})`,
-                    animation: nearRunway ? "pulseRing 1.1s infinite" : "none",
-                  }}
-                >
-                  <span className="display-font text-[10px] font-extrabold" style={{ color: STAGE_BG_2 }}>RUNWAY</span>
-                </div>
-              </div>
-
-              {/* player avatar */}
-              <div
-                className="absolute w-11 h-20 -translate-x-1/2 -translate-y-full z-10"
-                style={{ left: `${playerPos.x}%`, top: `${playerPos.y}%`, transition: "left 0.45s ease, top 0.45s ease" }}
-              >
-                <div className="w-full h-full" style={depthStyle(playerPos.y)}>
-                  <PaperDoll {...dollProps} pose={isMoving ? "walk" : "still"} />
-                </div>
-              </div>
+            <div className="relative w-full rounded-2xl overflow-hidden select-none" style={{ height: "30rem" }}>
+              <TownScene3D
+                playerPos={playerPos}
+                isMoving={isMoving}
+                dollProps={dollProps}
+                rivals={rivals}
+                rivalsMoving={rivalsMoving}
+                onMove={movePlayerTo}
+                onRivalClick={setPeekRival}
+                nearRunway={nearRunway}
+              />
             </div>
 
             {/* d-pad */}
@@ -1230,9 +1744,7 @@ function RainbowRunway() {
                   </div>
                   <div className="flex gap-4">
                     <div className="w-20 h-36 shrink-0 rounded-xl flex items-center justify-center" style={{ background: "rgba(255,255,255,0.04)" }}>
-                      <div className="w-16 h-32">
-                        <PaperDoll {...dollProps} />
-                      </div>
+                      <Doll3DPreview {...dollProps} pose="still" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <StoreContent activeStore={activeStore} outfit={outfit} setOutfit={setOutfit} character={character} />
@@ -1261,9 +1773,7 @@ function RainbowRunway() {
                   </div>
                   <div className="flex gap-4 items-center">
                     <div className="w-24 h-44 shrink-0 rounded-xl flex items-center justify-center" style={{ background: "rgba(255,255,255,0.04)" }}>
-                      <div className="w-20 h-40">
-                        <PaperDoll {...peekRival} accentColor={peekRival.hairColor} />
-                      </div>
+                      <Doll3DPreview {...peekRival} accentColor={peekRival.hairColor} pose="still" />
                     </div>
                     <div className="flex-1 min-w-0 text-white/70 text-sm space-y-1.5">
                       <div>Style: <span className="text-white font-semibold capitalize">{peekRival.outfitType === "dress" ? "Dress" : "Top & Bottom"}</span></div>
@@ -1285,21 +1795,8 @@ function RainbowRunway() {
             <div className="text-center text-white/40 text-[11px] mb-2 display-font font-bold tracking-wide">
               Walk {walkIndex + 1} of {walkQueue.length}
             </div>
-            <div className="relative h-72 rounded-2xl overflow-hidden" style={{ background: "linear-gradient(180deg, #2A1F3D 0%, #171022 100%)" }}>
-              <div
-                className="absolute left-1/2 -translate-x-1/2 right-4 w-1.5 top-4 bottom-4 rounded-full"
-                style={{
-                  background: `linear-gradient(180deg, ${RAINBOW.map((r) => r.hex).join(",")})`,
-                  boxShadow: `0 0 18px 2px ${theme.hex}aa`,
-                  animation: "shimmer 1s ease-in-out infinite",
-                }}
-              />
-              <div
-                className="absolute left-1/2 -translate-x-1/2 w-24 h-44"
-                style={{ bottom: arrived ? "62%" : "3%", transition: "bottom 1.5s ease" }}
-              >
-                <PaperDoll {...walkQueue[walkIndex].doll} pose="walk" />
-              </div>
+            <div className="relative h-72 rounded-2xl overflow-hidden" style={{ background: "#171022" }}>
+              <RunwayScene3D doll={walkQueue[walkIndex].doll} arrived={arrived} />
             </div>
 
             <div className="text-center mt-3">
@@ -1355,7 +1852,7 @@ function RainbowRunway() {
                       {rank}
                     </div>
                     <div className="w-9 h-16 shrink-0">
-                      <PaperDoll {...r.doll} accentColor={r.doll.accentColor || r.doll.hairColor} />
+                      <Doll3DPreview {...r.doll} accentColor={r.doll.accentColor || r.doll.hairColor} pose="still" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="display-font text-white font-bold text-sm truncate">{r.name}{r.isPlayer ? " (you)" : ""}</div>
