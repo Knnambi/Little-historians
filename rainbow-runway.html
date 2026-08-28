@@ -331,12 +331,21 @@ function buildShoe(style, mat) {
   return g;
 }
 
+// The crown "cap" stops well above the eyebrow line (eyes sit at ~theta 86° from the
+// crown) so hair never wraps down over the face. A second "backShell" piece adds full
+// depth down past the ears on the sides and back only, by excluding a face-width wedge
+// of the sphere around the front (phi ~90°) rather than shortening it everywhere.
+const HAIRLINE_THETA = Math.PI * 0.4;
+const FACE_HALF_WIDTH = Math.PI * 0.28;
 function buildHair(style, mat) {
   const g = new THREE.Group();
-  const dome = () => new THREE.Mesh(new THREE.SphereGeometry(0.285, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), mat);
+  const dome = () => new THREE.Mesh(new THREE.SphereGeometry(0.285, 14, 10, 0, Math.PI * 2, 0, HAIRLINE_THETA), mat);
+  const backShell = (radius = 0.285, depth = Math.PI * 0.62) =>
+    new THREE.Mesh(new THREE.SphereGeometry(radius, 14, 10, Math.PI / 2 + FACE_HALF_WIDTH, Math.PI * 2 - FACE_HALF_WIDTH * 2, 0, depth), mat);
   switch (style) {
     case "pony": {
       g.add(dome());
+      g.add(backShell());
       const tail = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.42, 8), mat);
       tail.position.set(0, -0.12, -0.24);
       tail.rotation.x = Math.PI * 0.42;
@@ -345,6 +354,7 @@ function buildHair(style, mat) {
     }
     case "curly": {
       g.add(dome());
+      g.add(backShell());
       [[-0.22, 0.02, 0.05], [0.22, 0.02, 0.05], [-0.16, -0.12, 0.18], [0.16, -0.12, 0.18], [0, -0.1, -0.24]].forEach(([x, y, z]) => {
         const s = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), mat);
         s.position.set(x, y, z);
@@ -353,8 +363,9 @@ function buildHair(style, mat) {
       break;
     }
     case "bun": {
-      const domeSmall = new THREE.Mesh(new THREE.SphereGeometry(0.27, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), mat);
+      const domeSmall = new THREE.Mesh(new THREE.SphereGeometry(0.27, 14, 10, 0, Math.PI * 2, 0, HAIRLINE_THETA), mat);
       g.add(domeSmall);
+      g.add(backShell(0.27, Math.PI * 0.55));
       const bun = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), mat);
       bun.position.set(0, 0.22, -0.16);
       g.add(bun);
@@ -362,6 +373,7 @@ function buildHair(style, mat) {
     }
     case "wavy": {
       g.add(dome());
+      g.add(backShell());
       [-1, 1].forEach((side) => {
         const strand = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.06, 0.55, 8), mat);
         strand.position.set(side * 0.24, -0.18, -0.05);
@@ -372,6 +384,7 @@ function buildHair(style, mat) {
     }
     case "twintails": {
       g.add(dome());
+      g.add(backShell());
       [-1, 1].forEach((side) => {
         const tail = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.5, 8), mat);
         tail.position.set(side * 0.3, -0.05, -0.02);
@@ -382,8 +395,9 @@ function buildHair(style, mat) {
     }
     case "bob":
     default: {
-      const bob = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), mat);
+      const bob = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10, 0, Math.PI * 2, 0, HAIRLINE_THETA), mat);
       g.add(bob);
+      g.add(backShell(0.3, Math.PI * 0.62));
       [-1, 1].forEach((side) => {
         const wing = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.2), mat);
         wing.position.set(side * 0.25, -0.06, 0.02);
@@ -411,11 +425,11 @@ function buildAccessory(type, colorHex) {
     const ringMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3, metalness: 0.4 });
     [-1, 1].forEach((side) => {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.012, 8, 16), ringMat);
-      ring.position.set(side * 0.09, 0.02, 0.24);
+      ring.position.set(side * 0.09, 0.02, 0.27);
       g.add(ring);
     });
     const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.012), ringMat);
-    bridge.position.set(0, 0.02, 0.24);
+    bridge.position.set(0, 0.02, 0.27);
     g.add(bridge);
   } else if (type === "necklace") {
     const m = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.3 });
@@ -520,14 +534,14 @@ function buildDoll(props) {
   const eyeMat = new THREE.MeshStandardMaterial({ color: "#2B2233", roughness: 0.3 });
   [-1, 1].forEach((side) => {
     const eye = new THREE.Mesh(eyeGeo, eyeMat);
-    eye.position.set(side * 0.09, 0.02, 0.235);
+    eye.position.set(side * 0.09, 0.02, 0.258);
     headGroup.add(eye);
   });
   const mouth = new THREE.Mesh(
     new THREE.TorusGeometry(0.045, 0.012, 6, 10, Math.PI),
     new THREE.MeshStandardMaterial({ color: lip || "#B97A6E", roughness: 0.4 })
   );
-  mouth.position.set(0, -0.09, 0.225);
+  mouth.position.set(0, -0.09, 0.252);
   mouth.rotation.set(Math.PI, 0, 0);
   headGroup.add(mouth);
   if (blush) {
